@@ -1,3 +1,4 @@
+import { DISCOVERY_CONFIGURATION_KEYS } from './workspace/projectDiscovery';
 import * as vscode from 'vscode';
 import { ErrorAnalyzer } from './ai/errorAnalyzer';
 import { AIProviderRegistry } from './ai/aiProvider';
@@ -437,6 +438,13 @@ export async function activate(
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (
+        DISCOVERY_CONFIGURATION_KEYS.some((key) =>
+          event.affectsConfiguration(key)
+        )
+      ) {
+        workspaceContext.scheduleProjectRefresh();
+      }
+      if (
         event.affectsConfiguration(SETTINGS.cliPath) ||
         event.affectsConfiguration(SETTINGS.aiProvider) ||
         event.affectsConfiguration(SETTINGS.aiLanguage) ||
@@ -491,7 +499,19 @@ export async function activate(
   // switch or editor focus change. The controller debounces the refresh.
   const projectFileWatcher =
     vscode.workspace.createFileSystemWatcher('**/*.kicad_pro');
+  const ignoreFileWatcher =
+    vscode.workspace.createFileSystemWatcher('**/.gitignore');
   context.subscriptions.push(
+    ignoreFileWatcher,
+    ignoreFileWatcher.onDidCreate(() =>
+      workspaceContext.scheduleProjectRefresh()
+    ),
+    ignoreFileWatcher.onDidChange(() =>
+      workspaceContext.scheduleProjectRefresh()
+    ),
+    ignoreFileWatcher.onDidDelete(() =>
+      workspaceContext.scheduleProjectRefresh()
+    ),
     projectFileWatcher,
     projectFileWatcher.onDidCreate(() =>
       workspaceContext.scheduleProjectRefresh()

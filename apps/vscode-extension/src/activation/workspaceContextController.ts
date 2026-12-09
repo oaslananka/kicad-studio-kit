@@ -17,6 +17,7 @@ import {
   workspaceHasVariants
 } from '../utils/workspaceUtils';
 import { isWorkspaceTrusted } from '../utils/workspaceTrust';
+import { findFirstDiscoveredFile } from '../workspace/projectDiscovery';
 import type { ProjectContext } from '../types';
 import {
   ACTIVE_PROJECT_STORAGE_KEY,
@@ -146,20 +147,7 @@ export class WorkspaceContextController implements vscode.Disposable {
     );
     const hasProject =
       projects.length > 0 ||
-      (
-        await vscode.workspace.findFiles(
-          '**/*.kicad_sch',
-          '**/node_modules/**',
-          1
-        )
-      ).length > 0 ||
-      (
-        await vscode.workspace.findFiles(
-          '**/*.kicad_pcb',
-          '**/node_modules/**',
-          1
-        )
-      ).length > 0;
+      Boolean(await findFirstDiscoveredFile('**/*.{kicad_sch,kicad_pcb}'));
     const trusted = isWorkspaceTrusted();
     const provider = await aiProviders.getProvider();
     const cli = trusted ? await cliDetector.detect() : undefined;
@@ -168,7 +156,7 @@ export class WorkspaceContextController implements vscode.Disposable {
       trusted,
       Boolean(cli)
     );
-    const hasVariants = await workspaceHasVariants();
+    const hasVariants = await workspaceHasVariants(projects[0]?.projectFile);
     const mcpProfile = readConfiguredMcpProfile();
     const persistedProjectId = context.workspaceState.get<string>(
       ACTIVE_PROJECT_STORAGE_KEY
@@ -295,7 +283,7 @@ export class WorkspaceContextController implements vscode.Disposable {
       this.refreshProjectsTimer = undefined;
       void this.refreshContexts();
       treeProvider.refresh();
-      variantProvider.refresh();
+      variantProvider.refresh(true);
     }, REFRESH_PROJECTS_DEBOUNCE_MS);
   }
 

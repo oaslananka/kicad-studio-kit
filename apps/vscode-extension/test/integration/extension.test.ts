@@ -398,6 +398,79 @@ suite('Extension Integration', () => {
     }
   });
 
+  test('#1064 honors real VS Code folder settings and nested ignore files in the project tree', async () => {
+    const fixture = fs.mkdtempSync(path.join(workspaceRoot, 'discovery-1064-'));
+    const folderUri = vscode.Uri.file(workspaceRoot);
+    const config = vscode.workspace.getConfiguration(undefined, folderUri);
+    const filesKey = 'files.exclude';
+    const searchKey = 'search.exclude';
+    type Excludes = Record<string, boolean | { when: string }>;
+    const previousFiles = config.inspect<Excludes>(filesKey)?.workspaceValue;
+    const previousSearch = config.inspect<Excludes>(searchKey)?.workspaceValue;
+    const base = path.basename(fixture);
+    const write = (relative: string): string => {
+      const file = path.join(fixture, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(
+        file,
+        relative === '.gitignore' ? 'ignored/\n' : '{}',
+        'utf8'
+      );
+      return file;
+    };
+    const valid = write('main.kicad_pro');
+    for (const dir of ['.temp', 'scratch', 'cache', 'ignored']) {
+      write(dir + '/noise.kicad_pro');
+      write(dir + '/noise.kicad_pcb');
+    }
+    write('.gitignore');
+    try {
+      await config.update(
+        filesKey,
+        { ...previousFiles, ['**/' + base + '/scratch/**']: true },
+        vscode.ConfigurationTarget.Workspace
+      );
+      await config.update(
+        searchKey,
+        { ...previousSearch, ['**/' + base + '/cache/**']: true },
+        vscode.ConfigurationTarget.Workspace
+      );
+      const [root] = await new KiCadProjectTreeProvider().getChildren();
+      assert.ok(root);
+      const projectPaths = (
+        root.children?.find((group) => group.label === 'Project Files')
+          ?.children ?? []
+      )
+        .map((node) => node.uri?.fsPath)
+        .filter((file): file is string =>
+          Boolean(file && file.startsWith(fixture + path.sep))
+        );
+      assert.deepStrictEqual(projectPaths, [valid]);
+      const indexedBoards = (
+        root.children?.find((group) => group.label === 'PCB')?.children ?? []
+      ).filter((node) => node.uri?.fsPath.startsWith(fixture + path.sep));
+      assert.deepStrictEqual(indexedBoards, []);
+    } finally {
+      try {
+        await config.update(
+          filesKey,
+          previousFiles,
+          vscode.ConfigurationTarget.Workspace
+        );
+      } finally {
+        try {
+          await config.update(
+            searchKey,
+            previousSearch,
+            vscode.ConfigurationTarget.Workspace
+          );
+        } finally {
+          fs.rmSync(fixture, { recursive: true, force: true });
+        }
+      }
+    }
+  });
+
   test('renders status bar validation counters and stale validation state', () => {
     const statusBar = new KiCadStatusBar({
       subscriptions: []

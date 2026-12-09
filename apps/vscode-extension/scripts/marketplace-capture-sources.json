@@ -1,9 +1,11 @@
 {
-  "version": 4,
+  "version": 5,
   "sources": [
     "package.json",
     "package.nls.json",
     "src/providers/projectTreeProvider.ts",
+    "src/workspace/projectContext.ts",
+    "src/workspace/projectDiscovery.ts",
     "src/providers/validationViewProvider.ts",
     "src/providers/bomViewProvider.ts",
     "src/providers/viewerHtml.ts",

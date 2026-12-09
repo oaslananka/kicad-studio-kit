@@ -1,9 +1,9 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { COMMANDS } from '../constants';
 import type { ProjectContext, ProjectTreeNode } from '../types';
-import { discoverKiCadProjects } from '../workspace/projectContext';
+import { createProjectContext } from '../workspace/projectContext';
+import { collectWorkspaceFiles } from '../workspace/projectDiscovery';
 
 class KiCadTreeItem extends vscode.TreeItem {
   constructor(
@@ -116,38 +116,41 @@ export class KiCadProjectTreeProvider implements vscode.TreeDataProvider<Project
 
   private async buildWorkspaceNode(rootPath: string): Promise<ProjectTreeNode> {
     const outputDirName = vscode.workspace
-      .getConfiguration()
+      .getConfiguration(undefined, vscode.Uri.file(rootPath))
       .get<string>('kicadstudio.defaultOutputDir', 'fab');
     const resolvedRootPath = path.resolve(rootPath);
     const resolvedOutputPath = path.resolve(rootPath, outputDirName);
-    const sourceFileOptions =
-      resolvedOutputPath === resolvedRootPath
-        ? undefined
-        : { ignoredDirectoryPaths: [resolvedOutputPath] };
-    const [
-      projectFiles,
-      jobsetFiles,
-      symbolFiles,
-      footprintFiles,
-      models,
-      fabFiles,
-      discoveredProjects
-    ] = await Promise.all([
-      collectFiles(
-        rootPath,
-        /\.(kicad_pro|kicad_sch|kicad_pcb|kicad_dru)$/i,
-        sourceFileOptions
+    const [sourceFiles, fabFiles] = await Promise.all([
+      collectWorkspaceFiles(rootPath, (name) =>
+        /\.(kicad_pro|kicad_sch|kicad_pcb|kicad_dru|kicad_jobset|kicad_sym|kicad_mod|step|stp|wrl)$/i.test(
+          name
+        )
       ),
-      collectFiles(rootPath, /\.kicad_jobset$/i, sourceFileOptions),
-      collectFiles(rootPath, /\.kicad_sym$/i, sourceFileOptions),
-      collectFiles(rootPath, /\.kicad_mod$/i, sourceFileOptions),
-      collectFiles(rootPath, /\.(step|stp|wrl)$/i, sourceFileOptions),
-      collectFiles(
+      collectWorkspaceFiles(
         resolvedOutputPath,
-        /\.(gbr|drl|pdf|svg|zip|glb|csv|xlsx|json|html|net)$/i
-      ),
-      discoverKiCadProjects([{ uri: vscode.Uri.file(rootPath) }] as never)
+        (name) =>
+          /\.(gbr|drl|pdf|svg|zip|glb|csv|xlsx|json|html|net)$/i.test(name),
+        { fabrication: true }
+      )
     ]);
+    const projectFiles = sourceFiles.filter((file) =>
+      /\.(kicad_pro|kicad_sch|kicad_pcb|kicad_dru)$/i.test(file)
+    );
+    const jobsetFiles = sourceFiles.filter((file) =>
+      hasExtension(file, '.kicad_jobset')
+    );
+    const symbolFiles = sourceFiles.filter((file) =>
+      hasExtension(file, '.kicad_sym')
+    );
+    const footprintFiles = sourceFiles.filter((file) =>
+      hasExtension(file, '.kicad_mod')
+    );
+    const models = sourceFiles.filter((file) =>
+      /\.(step|stp|wrl)$/i.test(file)
+    );
+    const discoveredProjects = projectFiles
+      .filter((file) => hasExtension(file, '.kicad_pro'))
+      .map((file) => createProjectContext(resolvedRootPath, file));
     const projectByFile = new Map(
       discoveredProjects.map((project) => [
         pathComparisonKey(project.projectFile),
@@ -471,80 +474,6 @@ function iconForFile(label: string): string {
   }
 }
 
-async function collectFiles(
-  rootPath: string,
-  pattern: RegExp,
-  options: {
-    ignoredDirectoryPaths?: readonly string[];
-  } = {}
-): Promise<string[]> {
-  const resolvedRootPath = path.resolve(rootPath);
-  try {
-    await fs.promises.access(resolvedRootPath);
-  } catch {
-    return [];
-  }
-
-  const result: string[] = [];
-  const ignoredDirectoryPaths = new Set(
-    (options.ignoredDirectoryPaths ?? []).map((entry) =>
-      pathComparisonKey(path.resolve(resolvedRootPath, entry))
-    )
-  );
-  const visit = async (currentPath: string): Promise<void> => {
-    let entries: fs.Dirent[];
-    try {
-      entries = await fs.promises.readdir(currentPath, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const absolute = path.join(currentPath, entry.name);
-      if (entry.isDirectory()) {
-        if (
-          shouldIgnoreDirectory(entry.name, absolute, ignoredDirectoryPaths)
-        ) {
-          continue;
-        }
-        await visit(absolute);
-      } else if (!shouldIgnoreFile(entry.name) && pattern.test(entry.name)) {
-        result.push(absolute);
-      }
-    }
-  };
-
-  await visit(resolvedRootPath);
-  return result.sort();
-}
-
-function shouldIgnoreDirectory(
-  name: string,
-  absolutePath: string,
-  ignoredDirectoryPaths: ReadonlySet<string>
-): boolean {
-  const normalizedName = name.toLowerCase();
-  if (
-    ignoredDirectoryPaths.has(pathComparisonKey(absolutePath)) ||
-    IGNORED_DIRECTORY_NAMES.has(normalizedName) ||
-    normalizedName.endsWith('-backups')
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function shouldIgnoreFile(name: string): boolean {
-  const normalizedName = name.toLowerCase();
-  return (
-    normalizedName.endsWith('.bak') ||
-    normalizedName.endsWith('.backup') ||
-    normalizedName.endsWith('.lck') ||
-    normalizedName.endsWith('.lock') ||
-    normalizedName.endsWith('.tmp') ||
-    normalizedName.endsWith('~')
-  );
-}
-
 function pathComparisonKey(filePath: string): string {
   const normalizedPath = path.normalize(filePath);
   return CASE_INSENSITIVE_PLATFORM_PATHS
@@ -554,32 +483,3 @@ function pathComparisonKey(filePath: string): string {
 
 const CASE_INSENSITIVE_PLATFORM_PATHS =
   process.platform === 'win32' || process.platform === 'darwin';
-
-const IGNORED_DIRECTORY_NAMES = new Set([
-  // Version control / dependency management
-  '.git',
-  'node_modules',
-  // Build/coverage artefacts
-  'dist',
-  'out',
-  'build',
-  'coverage',
-  '.nyc_output',
-  'generated',
-  'temp',
-  'tmp',
-  'backups',
-  'backup',
-  // Extension development dirs (not KiCad design files)
-  'src',
-  'test',
-  'scripts',
-  'media',
-  'docs',
-  // Hidden/tooling and editor history dirs
-  '.vscode',
-  '.github',
-  '.husky',
-  '.history',
-  '.code-backups'
-]);

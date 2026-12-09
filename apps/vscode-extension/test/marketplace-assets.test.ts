@@ -131,6 +131,8 @@ describe('marketplace listing assets', () => {
       'src/providers/viewer/schematicFocusBounds.ts'
     );
     expect(contract.sources).toContain('package.nls.json');
+    expect(contract.sources).toContain('src/workspace/projectContext.ts');
+    expect(contract.sources).toContain('src/workspace/projectDiscovery.ts');
     expect(manifest.sourceContractVersion).toBe(contract.version);
     expect(manifest.sourceFingerprint).toBe(
       sourceFingerprint(contract.sources)

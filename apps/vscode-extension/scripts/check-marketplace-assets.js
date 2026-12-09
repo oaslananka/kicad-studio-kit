@@ -114,6 +114,14 @@ function captureSourceContents() {
       fs.readFileSync('src/providers/projectTreeProvider.ts')
     ],
     [
+      'src/workspace/projectContext.ts',
+      fs.readFileSync('src/workspace/projectContext.ts')
+    ],
+    [
+      'src/workspace/projectDiscovery.ts',
+      fs.readFileSync('src/workspace/projectDiscovery.ts')
+    ],
+    [
       'src/providers/validationViewProvider.ts',
       fs.readFileSync('src/providers/validationViewProvider.ts')
     ],
@@ -285,7 +293,7 @@ function assertPackageMetadata() {
 function assertCaptureProvenance() {
   const contract = readJson('scripts/marketplace-capture-sources.json');
   const manifest = readJson('assets/screenshots/capture-manifest.json');
-  if (contract.version !== 4 || !Array.isArray(contract.sources)) {
+  if (contract.version !== 5 || !Array.isArray(contract.sources)) {
     fail('marketplace capture source contract is invalid');
   }
   for (const source of contract.sources) assertFile(source);

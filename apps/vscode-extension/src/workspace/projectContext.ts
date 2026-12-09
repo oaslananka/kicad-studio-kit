@@ -1,7 +1,7 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { ProjectContext } from '../types';
+import { collectWorkspaceFiles } from './projectDiscovery';
 
 export const ACTIVE_PROJECT_STORAGE_KEY = 'kicadstudio.activeProjectId';
 
@@ -20,7 +20,9 @@ export async function discoverKiCadProjects(
 
   for (const folder of folders) {
     const workspaceFolder = path.resolve(folder.uri.fsPath);
-    const projectFiles = await collectProjectFiles(workspaceFolder);
+    const projectFiles = await collectWorkspaceFiles(workspaceFolder, (name) =>
+      /\.kicad_pro$/i.test(name)
+    );
     for (const projectFile of projectFiles) {
       projects.push(createProjectContext(workspaceFolder, projectFile));
     }
@@ -121,7 +123,7 @@ export function mcpProjectArguments(
   };
 }
 
-function createProjectContext(
+export function createProjectContext(
   workspaceFolder: string,
   projectFile: string
 ): ProjectContext {
@@ -134,66 +136,6 @@ function createProjectContext(
     projectFile: resolvedProjectFile,
     workspaceFolder
   };
-}
-
-async function collectProjectFiles(rootPath: string): Promise<string[]> {
-  try {
-    await fs.promises.access(rootPath);
-  } catch {
-    return [];
-  }
-
-  const result: string[] = [];
-  const visit = async (currentPath: string): Promise<void> => {
-    let entries: fs.Dirent[];
-    try {
-      entries = await fs.promises.readdir(currentPath, { withFileTypes: true });
-    } catch {
-      return;
-    }
-
-    for (const entry of entries) {
-      const absolute = path.join(currentPath, entry.name);
-      if (entry.isDirectory()) {
-        if (!shouldIgnoreDirectory(entry.name)) {
-          await visit(absolute);
-        }
-        continue;
-      }
-
-      if (
-        !shouldIgnoreFile(entry.name) &&
-        path.extname(entry.name).toLowerCase() === '.kicad_pro'
-      ) {
-        result.push(absolute);
-      }
-    }
-  };
-
-  await visit(rootPath);
-  return result.sort((left, right) =>
-    pathComparisonKey(left).localeCompare(pathComparisonKey(right))
-  );
-}
-
-function shouldIgnoreDirectory(name: string): boolean {
-  const normalizedName = name.toLowerCase();
-  return (
-    IGNORED_DIRECTORY_NAMES.has(normalizedName) ||
-    normalizedName.endsWith('-backups')
-  );
-}
-
-function shouldIgnoreFile(name: string): boolean {
-  const normalizedName = name.toLowerCase();
-  return (
-    normalizedName.endsWith('.bak') ||
-    normalizedName.endsWith('.backup') ||
-    normalizedName.endsWith('.lck') ||
-    normalizedName.endsWith('.lock') ||
-    normalizedName.endsWith('.tmp') ||
-    normalizedName.endsWith('~')
-  );
 }
 
 function isWithinDirectory(rootPath: string, filePath: string): boolean {
@@ -218,23 +160,3 @@ function pathComparisonKey(filePath: string): string {
 
 const CASE_INSENSITIVE_PLATFORM_PATHS =
   process.platform === 'win32' || process.platform === 'darwin';
-
-const IGNORED_DIRECTORY_NAMES = new Set([
-  '.git',
-  'node_modules',
-  'dist',
-  'out',
-  'build',
-  'coverage',
-  '.nyc_output',
-  'generated',
-  'temp',
-  'tmp',
-  'backups',
-  'backup',
-  '.vscode',
-  '.github',
-  '.husky',
-  '.history',
-  '.code-backups'
-]);

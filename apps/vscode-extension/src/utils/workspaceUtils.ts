@@ -2,6 +2,10 @@ import * as vscode from 'vscode';
 import { findFirstWorkspaceFile } from './pathUtils';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {
+  collectWorkspaceFiles,
+  discoveryRootForProject
+} from '../workspace/projectDiscovery';
 
 /**
  * Returns the resource of the active VS Code tab. In a custom webview editor,
@@ -35,20 +39,9 @@ export async function resolveTargetFile(
     return active.fsPath;
   }
   if (options.projectRoot) {
-    const projectFile = await findFirstProjectFile(
-      options.projectRoot,
-      extname
-    );
-    if (projectFile) {
-      return projectFile;
-    }
+    return findFirstProjectFile(options.projectRoot, extname);
   }
-  const files = await vscode.workspace.findFiles(
-    `**/*${extname}`,
-    '**/node_modules/**',
-    1
-  );
-  return files[0]?.fsPath;
+  return findFirstWorkspaceFile('**/*' + extname);
 }
 
 async function findFirstProjectFile(
@@ -56,56 +49,12 @@ async function findFirstProjectFile(
   extname: string
 ): Promise<string | undefined> {
   const resolvedRoot = path.resolve(rootPath);
-  try {
-    await fs.promises.access(resolvedRoot);
-  } catch {
-    return undefined;
-  }
-
-  const entries = await collectFiles(resolvedRoot, extname, resolvedRoot);
-  return entries[0];
-}
-
-async function collectFiles(
-  currentPath: string,
-  extname: string,
-  rootPath: string
-): Promise<string[]> {
-  let entries: fs.Dirent[];
-  try {
-    entries = await fs.promises.readdir(currentPath, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-
-  if (
-    currentPath !== rootPath &&
-    entries.some(
-      (entry) =>
-        entry.isFile() &&
-        path.extname(entry.name).toLowerCase() === '.kicad_pro'
-    )
-  ) {
-    return [];
-  }
-
-  const matches: string[] = [];
-  for (const entry of entries) {
-    const absolute = path.join(currentPath, entry.name);
-    if (entry.isDirectory()) {
-      if (!IGNORED_DIRECTORY_NAMES.has(entry.name.toLowerCase())) {
-        matches.push(...(await collectFiles(absolute, extname, rootPath)));
-      }
-      continue;
-    }
-    if (
-      path.extname(entry.name).toLowerCase() === extname.toLowerCase() &&
-      !entry.name.toLowerCase().endsWith('.lck')
-    ) {
-      matches.push(absolute);
-    }
-  }
-  return matches.sort();
+  const files = await collectWorkspaceFiles(
+    discoveryRootForProject(resolvedRoot),
+    (name) => path.extname(name).toLowerCase() === extname.toLowerCase(),
+    { projectRoot: resolvedRoot }
+  );
+  return files[0];
 }
 
 function isWithinDirectory(rootPath: string, filePath: string): boolean {
@@ -113,15 +62,20 @@ function isWithinDirectory(rootPath: string, filePath: string): boolean {
     path.resolve(rootPath),
     path.resolve(filePath)
   );
-  return !relative.startsWith('..') && !path.isAbsolute(relative);
+  return (
+    relative !== '..' &&
+    !relative.startsWith('..' + path.sep) &&
+    !path.isAbsolute(relative)
+  );
 }
 
 function belongsToProjectRoot(rootPath: string, filePath: string): boolean {
   const resolvedRoot = path.resolve(rootPath);
   let currentPath = path.dirname(path.resolve(filePath));
+  if (!isWithinDirectory(resolvedRoot, currentPath)) return false;
   while (isWithinDirectory(resolvedRoot, currentPath)) {
     if (directoryHasProjectFile(currentPath)) {
-      return path.resolve(currentPath) === resolvedRoot;
+      return path.relative(resolvedRoot, currentPath) === '';
     }
     const parent = path.dirname(currentPath);
     if (parent === currentPath) {
@@ -150,8 +104,9 @@ function directoryHasProjectFile(directoryPath: string): boolean {
  * Check whether the current workspace contains a KiCad project file with
  * variant definitions.
  */
-export async function workspaceHasVariants(): Promise<boolean> {
-  const projectFile = await findFirstWorkspaceFile('**/*.kicad_pro');
+export async function workspaceHasVariants(
+  projectFile: string | undefined
+): Promise<boolean> {
   if (!projectFile) {
     return false;
   }
@@ -169,19 +124,3 @@ export async function workspaceHasVariants(): Promise<boolean> {
     return false;
   }
 }
-
-const IGNORED_DIRECTORY_NAMES = new Set([
-  '.git',
-  'node_modules',
-  'dist',
-  'out',
-  'build',
-  'coverage',
-  '.history',
-  '.code-backups',
-  'generated',
-  'temp',
-  'tmp',
-  'backups',
-  'backup'
-]);
