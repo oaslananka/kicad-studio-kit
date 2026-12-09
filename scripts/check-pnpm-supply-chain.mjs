@@ -257,7 +257,9 @@ function validateWorkflowPackageManagers(errors, repoRoot) {
     errors.push("Cannot read " + directory + ": " + error.message);
     return;
   }
-  for (const file of workflows.sort()) {
+  for (const file of workflows.sort((left, right) =>
+    left.localeCompare(right, "en"),
+  )) {
     const relative = directory + "/" + file;
     const workflow = readText(repoRoot, relative, errors);
     const activeLines = workflow
