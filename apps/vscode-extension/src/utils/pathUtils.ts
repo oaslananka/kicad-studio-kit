@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { KICAD_FILE_EXTENSIONS } from '../constants';
+import { findFirstDiscoveredFile } from '../workspace/projectDiscovery';
 
 export function isKiCadFile(uriOrPath: vscode.Uri | string): boolean {
   const extname = path.extname(
@@ -159,8 +160,7 @@ export async function findFirstWorkspaceFile(
   pattern: string,
   exclude = '**/node_modules/**'
 ): Promise<string | undefined> {
-  const files = await vscode.workspace.findFiles(pattern, exclude, 1);
-  return files[0]?.fsPath;
+  return findFirstDiscoveredFile(pattern, exclude);
 }
 
 function resolveExistingPath(targetPath: string): string {

@@ -8,6 +8,7 @@ import { window, workspace } from './vscodeMock';
 describe('VariantProvider', () => {
   let tempDir: string;
   let projectFile: string;
+  const originalFolders = workspace.workspaceFolders;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -44,9 +45,7 @@ describe('VariantProvider', () => {
       'utf8'
     );
 
-    (workspace.findFiles as jest.Mock).mockResolvedValue([
-      vscode.Uri.file(projectFile)
-    ]);
+    workspace.workspaceFolders = [{ uri: vscode.Uri.file(tempDir) }] as never;
     (window.createWebviewPanel as jest.Mock).mockReturnValue({
       webview: {
         html: ''
@@ -56,6 +55,7 @@ describe('VariantProvider', () => {
   });
 
   afterEach(() => {
+    workspace.workspaceFolders = originalFolders;
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -563,7 +563,7 @@ describe('VariantProvider', () => {
   });
 
   it('renders a project prerequisite state and does not prompt when no project file exists', async () => {
-    (workspace.findFiles as jest.Mock).mockResolvedValue([]);
+    workspace.workspaceFolders = [];
     const provider = new VariantProvider();
 
     const [state] = await provider.getChildren();

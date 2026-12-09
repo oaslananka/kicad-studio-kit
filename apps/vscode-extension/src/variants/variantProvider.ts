@@ -59,7 +59,8 @@ export class VariantProvider implements vscode.TreeDataProvider<VariantTreeNode>
 
   constructor(private readonly mcpAdapter?: VariantMcpAdapter | undefined) {}
 
-  refresh(): void {
+  refresh(rediscover = false): void {
+    if (rediscover) this.projectFile = undefined;
     void this.loadVariants().then(() =>
       this.onDidChangeTreeDataEmitter.fire(undefined)
     );
@@ -263,6 +264,7 @@ export class VariantProvider implements vscode.TreeDataProvider<VariantTreeNode>
     const projectFile = await this.ensureProjectFile();
     if (!projectFile) {
       this.variants = [];
+      this.hasExplicitVariants = false;
       return;
     }
 

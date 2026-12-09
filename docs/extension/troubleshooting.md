@@ -12,6 +12,24 @@ Restricted Workspace Trust keeps read-only language and viewer features availabl
 commands that launch local processes or write generated files. Manage trust from VS Code with
 `workbench.action.manageTrust`.
 
+## Unwanted or Missing Projects in the Project Tree
+
+KiCad Studio's automatic project discovery ignores hidden descendant folders,
+common generated and backup directories, and files excluded by the workspace
+folder's VS Code `files.exclude` or `search.exclude` settings. Local and nested
+`.gitignore` rules are applied unless `search.useIgnoreFiles` is disabled. For example,
+`"**/scratch/**": true` in `files.exclude` excludes a scratch directory at any depth.
+`files.watcherExclude` controls VS Code file watching, not discovery visibility.
+
+The configured fabrication output directory is not indexed as design source;
+its supported export artifacts remain available under **Fabrication Outputs**.
+An explicitly opened workspace root or explicitly chosen file can still be
+used; descendant directory symlinks and symlink files are not automatically
+indexed. Settings and `.gitignore` changes refresh the project index. Discovery
+is a convenience filter, not a security boundary or a replacement for Workspace
+Trust. Automatic discovery does not consult global Git excludes or parent
+ignore files outside the opened workspace folder.
+
 ## Viewer Does Not Render
 
 Check that the workspace contains a valid `.kicad_sch` or `.kicad_pcb` file and that the file is

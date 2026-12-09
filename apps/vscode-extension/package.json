@@ -2745,6 +2745,8 @@
   "dependencies": {
     "@oaslananka/kicad-protocol-schemas": "2.0.0",
     "exceljs": "4.4.0",
+    "ignore": "7.0.10",
+    "minimatch": "11.0.12",
     "semver": "7.8.5"
   },
   "lint-staged": {

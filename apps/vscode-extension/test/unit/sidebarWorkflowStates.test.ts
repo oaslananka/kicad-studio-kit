@@ -22,15 +22,18 @@ jest.mock('vscode', () => jest.requireActual('./vscodeMock'), {
 describe('sidebar workflow states', () => {
   let tempDir: string;
   let projectFile: string;
+  const originalFolders = workspace.workspaceFolders;
 
   beforeEach(() => {
     jest.clearAllMocks();
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kicad-sidebar-state-'));
+    workspace.workspaceFolders = [{ uri: vscode.Uri.file(tempDir) }] as never;
     projectFile = path.join(tempDir, 'demo.kicad_pro');
     fs.writeFileSync(projectFile, JSON.stringify({ name: 'Demo' }), 'utf8');
   });
 
   afterEach(() => {
+    workspace.workspaceFolders = originalFolders;
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 

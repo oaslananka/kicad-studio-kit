@@ -54,6 +54,15 @@ test('#906 marketplace provenance tracks real KiCad 10 schematic fixture bytes',
   assert.throws(runMarketplaceCheck, /capture source fingerprint changed/iu);
 });
 
+test('#1064 marketplace provenance tracks shared project discovery source', (context) => {
+  mockTextFile(
+    context,
+    'src/workspace/projectDiscovery.ts',
+    (original) => original + '\n// discovery source changed\n'
+  );
+  assert.throws(runMarketplaceCheck, /capture source fingerprint changed/iu);
+});
+
 test('#710 marketplace checker rejects stale capture schema', (context) => {
   mockTextFile(
     context,

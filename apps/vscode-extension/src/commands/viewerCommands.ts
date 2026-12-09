@@ -385,7 +385,7 @@ export function registerViewerCommands(
     ),
 
     vscode.commands.registerCommand(COMMANDS.refreshVariants, () =>
-      services.variantProvider.refresh()
+      services.variantProvider.refresh(true)
     ),
 
     vscode.commands.registerCommand(
