@@ -17,11 +17,12 @@ Set up the repository, run the main checks, and build the VS Code extension with
 ## Steps
 
 1. Clone the repository.
-2. Enable Corepack:
+2. Enable the pnpm shim and install the version pinned by the repository's
+   `packageManager` field:
 
    ```bash
-   corepack enable
-   corepack prepare pnpm@11.6.0 --activate
+   corepack enable pnpm
+   corepack install
    ```
 
 3. Install dependencies:

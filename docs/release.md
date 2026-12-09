@@ -121,6 +121,24 @@ The publish workflows keep release evidence product-scoped:
 
 Update [docs/support-matrix.md](support-matrix.md) and release notes whenever KiCad, VS Code, MCP, Node, pnpm, Python, or tool-schema support changes.
 
+## Runtime dependency changes outside the product directory
+
+Release Please partitions commits by the configured product path. A root-only
+lockfile or override update can fix the production dependency graph without
+creating a VS Code extension release proposal, even with a product-scoped
+Conventional Commit subject. For a release-relevant runtime dependency change,
+include a genuine user-facing product change or security update note in
+`apps/vscode-extension` in the same PR when applicable. The packaged
+`SECURITY.md` is the existing place for public dependency security update
+and installed-version guidance. Do not add empty commits, fake changes, or
+unnecessary releases for development-only updates.
+
+After merging a release-relevant change, verify that Release Please actually
+creates or updates the product proposal. Review the exact candidate VSIX and
+its SBOM, follow the normal smoke-test and protected publishing workflows,
+and verify the published artifacts. Until publication succeeds, distinguish
+source remediation from remediation of the installed extension.
+
 ## Conventional Commit Scopes
 
 Release Please derives product changelogs from Conventional Commits on `main`. Pull request titles are **not** restricted by the metadata CI job; authors can use clear, human-friendly titles without a fixed scope or prefix. Because `main` is squash-only, ensure the **squash commit subject** uses a supported Conventional Commit scope when merging release-relevant changes. The supported commit scopes are:

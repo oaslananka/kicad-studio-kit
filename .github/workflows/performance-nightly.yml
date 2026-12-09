@@ -28,8 +28,8 @@ jobs:
           enable-cache: false
           version: 0.11.32
 
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - name: Measure extension performance budgets
         env:

@@ -16,7 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  pnpm_config_pm_on_fail: ignore
   # renovate: datasource=github-releases depName=aquasecurity/trivy
   TRIVY_VERSION: v0.72.0
 
@@ -39,8 +38,8 @@ jobs:
           enable-cache: false
           version: 0.11.32
 
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - name: Install actionlint 1.7.12
         shell: bash
@@ -113,7 +112,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm --filter kicadstudiokit run test:security
