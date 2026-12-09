@@ -81,6 +81,13 @@ For each pending item:
 
 ## Required validation
 
+CI and contributors use the exact pnpm version in the root and workspace
+`packageManager` fields through Corepack. Set up the pnpm shim with
+`corepack enable pnpm` and use `corepack install` from the project root;
+then run `corepack pnpm install --frozen-lockfile`. Do not activate a second,
+hard-coded pnpm version in a workflow or suppress pnpm's version-mismatch
+check. Nested pnpm commands must use the same project pin.
+
 All dependency PRs must pass the root metadata checks:
 
 ```powershell

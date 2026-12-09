@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -246,6 +246,47 @@ function validateSecurityWorkflow(errors, workflow) {
   }
 }
 
+function validateWorkflowPackageManagers(errors, repoRoot) {
+  const directory = ".github/workflows";
+  let workflows;
+  try {
+    workflows = readdirSync(path.join(repoRoot, directory)).filter((file) =>
+      /\.ya?ml$/u.test(file),
+    );
+  } catch (error) {
+    errors.push("Cannot read " + directory + ": " + error.message);
+    return;
+  }
+  for (const file of workflows.sort((left, right) =>
+    left.localeCompare(right, "en"),
+  )) {
+    const relative = directory + "/" + file;
+    const workflow = readText(repoRoot, relative, errors);
+    const activeLines = workflow
+      .split(/\r?\n/u)
+      .filter((line) => !/^\s*#/u.test(line));
+    assertCondition(
+      errors,
+      !activeLines.some((line) =>
+        /\bcorepack\s+(?:prepare\s+pnpm@|install\s+(?:-g|--global)\s+pnpm@)/u.test(
+          line,
+        ),
+      ),
+      relative +
+        " must use the project packageManager pin, not a hard-coded Corepack pnpm activation",
+    );
+    assertCondition(
+      errors,
+      !activeLines.some((line) =>
+        /^\s*(?:pnpm|npm)_config_pm_on_fail\s*:\s*["\x27]?(?:ignore|warn)\b/iu.test(
+          line,
+        ),
+      ),
+      relative + " must not suppress pnpm packageManager version mismatches",
+    );
+  }
+}
+
 function sameStringList(actual, expected) {
   if (!Array.isArray(actual) || actual.length !== expected.length) {
     return false;
@@ -300,6 +341,7 @@ export function validatePnpmSupplyChain(repoRoot = DEFAULT_REPO_ROOT) {
   validateRenovate(errors, renovate);
   validateNpmrc(errors, npmrc);
   validateSecurityWorkflow(errors, securityWorkflow);
+  validateWorkflowPackageManagers(errors, repoRoot);
 
   return errors;
 }

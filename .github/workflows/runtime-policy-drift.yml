@@ -24,8 +24,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - name: Validate deterministic runtime policy metadata
         run: node scripts/check-runtime-policy.mjs

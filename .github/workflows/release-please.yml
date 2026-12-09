@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  pnpm_config_pm_on_fail: ignore
-
 concurrency:
   group: release-please-${{ github.ref }}
   cancel-in-progress: false
@@ -148,9 +145,9 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - if: ${{ steps.release-pr.outputs.active == 'true' }}
-        run: corepack enable
+        run: corepack enable pnpm
       - if: ${{ steps.release-pr.outputs.active == 'true' }}
-        run: corepack prepare pnpm@11.6.0 --activate
+        run: corepack install
       - if: ${{ steps.release-pr.outputs.active == 'true' }}
         run: corepack pnpm install --frozen-lockfile
       - if: ${{ steps.release-pr.outputs.active == 'true' }}
@@ -202,9 +199,9 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - if: ${{ steps.release.outputs.releases_created == 'true' }}
-        run: corepack enable
+        run: corepack enable pnpm
       - if: ${{ steps.release.outputs.releases_created == 'true' }}
-        run: corepack prepare pnpm@11.6.0 --activate
+        run: corepack install
       - if: ${{ steps.release.outputs.releases_created == 'true' }}
         run: corepack pnpm install --frozen-lockfile
       - if: ${{ steps.release.outputs.releases_created == 'true' }}
