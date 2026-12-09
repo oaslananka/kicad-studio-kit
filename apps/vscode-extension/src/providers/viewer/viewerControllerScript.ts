@@ -39,6 +39,7 @@ export function createViewerControllerScript(): string {
     const selectionSummaryEl = document.getElementById('selection-summary');
     const engineBadgeEl = document.getElementById('viewer-engine-badge');
     const engineSummaryEl = document.getElementById('engine-summary');
+    const retryInteractiveBtn = document.getElementById('retry-interactive-btn');
     const fitBtn = document.getElementById('fit-btn');
     const zoomInBtn = document.getElementById('zoom-in-btn');
     const zoomOutBtn = document.getElementById('zoom-out-btn');
@@ -138,6 +139,8 @@ export function createViewerControllerScript(): string {
     let keydownHandler = null;
     let fallbackSvgDataUrl = '';
     let fallbackSvgElement = null;
+    let fallbackSvgScope = null;
+    let fallbackSvgSourceLength = 0;
     let fallbackOriginalRegion = null;
     let fallbackSvgWrapper = null;
     let fallbackSvgStage = null;
@@ -150,6 +153,7 @@ export function createViewerControllerScript(): string {
     let viewerGeneration = 0;
     let activeRefreshFrame = null;
     let pendingSvgRefresh = null;
+    let retryInteractivePending = false;
     let cancelPendingPreparation = null;
     let netCatalog = [];
     let netCatalogRetries = 0;
@@ -179,6 +183,14 @@ export function createViewerControllerScript(): string {
     }
 
     document.getElementById('reload-btn').addEventListener('click', reloadViewer);
+    retryInteractiveBtn?.addEventListener('click', () => {
+      if (fallbackSvgScope !== 'composite' || !fallbackSvgWrapper?.isConnected ||
+          payload.fileType !== 'board' || payload.partialPreview) return;
+      // A retry is a fresh source read, not permission to render an old
+      // cached payload after a failed or incomplete external save.
+      retryInteractivePending = true;
+      requestSourceRefresh();
+    });
     document.getElementById('open-kicad-btn').addEventListener('click', openInKiCad);
     document.getElementById('error-reload-btn').addEventListener('click', requestSourceRefresh);
     document.getElementById('error-open-btn').addEventListener('click', openInKiCad);
@@ -395,9 +407,14 @@ export function createViewerControllerScript(): string {
           updateGridToggle();
           updateThemeToggle();
         }
-        void initViewer(msg.type === 'refresh');
+        const reuseActivePlot = msg.type === 'refresh' && !retryInteractivePending;
+        retryInteractivePending = false;
+        void initViewer(reuseActivePlot);
       }
       if (msg.type === 'refreshError') {
+        retryInteractivePending = false;
+        pendingSvgRefresh?.abort();
+        pendingSvgRefresh = null;
         setStatus('Update failed — previous preview may be stale.');
       }
       if (msg.type === 'sheetOpenResult') {
@@ -493,31 +510,49 @@ export function createViewerControllerScript(): string {
       // At most one live SVG refresh listener and timeout may exist.
       pendingSvgRefresh?.abort();
       pendingSvgRefresh = null;
-      // KiCad CLI SVG may be the only functioning renderer for a schematic.
-      // Preserve its live surface and camera until the new SVG is validated.
-      if (isSourceRefresh && payload.fileType === 'schematic' &&
+      // Direct PCB refresh is restricted to a visible, complete composite plot.
+      // A native copper layer or partial snapshot is not a composite fallback.
+      // Bound the additional retained SVG work independently of the existing
+      // 2 MiB interactive snapshot and schematic source limits.
+      const isBoard = payload.fileType === 'board';
+      const directPcbSourceLimit = 8 * 1024 * 1024; // base64 characters
+      const directPcbSvgLimit = 4 * 1024 * 1024; // SVG string code units
+      const directSvgRefresh = fallbackSvgScope === 'composite' &&
+        !payload.partialPreview && !partialBusy &&
+        (isBoard
+          ? payload.base64?.length <= directPcbSourceLimit &&
+            fallbackSvgSourceLength <= directPcbSvgLimit
+          : payload.fileType === 'schematic' &&
+            payload.base64?.length <= 2 * 1024 * 1024);
+      if (isSourceRefresh && directSvgRefresh &&
           fallbackSvgWrapper?.isConnected &&
           !viewerMount.classList.contains('is-hidden') &&
           document.visibilityState !== 'hidden' &&
-          !payload.disabledReason && payload.base64 &&
-          payload.base64.length <= 2 * 1024 * 1024) {
-        const previousViewport = captureFallbackViewport();
+          !payload.disabledReason && payload.base64) {
+        const kind = isBoard ? 'PCB' : 'schematic';
+        const stale = 'Update failed — showing previous ' + kind + ' preview (stale).';
         const controller = new AbortController();
         pendingSvgRefresh = controller;
-        setStatus('Updating schematic preview…');
+        setStatus('Updating ' + kind + ' preview…');
         try {
-          const svg = await requestSvgFallback('Schematic source updated', controller.signal);
-          if (generation !== viewerGeneration) return;
-          if (!svg) {
-            setStatus('Update failed — showing previous schematic preview (stale).');
+          const svg = await requestSvgFallback(kind + ' source updated', controller.signal);
+          if (generation !== viewerGeneration || controller.signal.aborted) return;
+          if (typeof svg !== 'string' || !svg ||
+              (isBoard && svg.length > directPcbSvgLimit)) {
+            setStatus(stale);
             return;
           }
-          showSvgFallback(svg, undefined, previousViewport);
-          setEngineState('cli-svg-fallback', 'Native KiCad schematic plot');
+          // Capture the camera immediately before swapping: the user can pan
+          // the still-visible previous drawing while the CLI is working.
+          showSvgFallback(svg, undefined, captureFallbackViewport(), 'composite');
+          // The host refresh can change the PCB layer catalog and notes.
+          // Rebuild metadata only after the corresponding plot is accepted.
+          if (isBoard) renderSidebar();
+          setEngineState('cli-svg-fallback', 'Native KiCad ' + kind + ' plot');
           setStatus('CLI SVG fallback loaded: ' + payload.fileName);
         } catch {
-          if (generation === viewerGeneration) {
-            setStatus('Update failed — showing previous schematic preview (stale).');
+          if (generation === viewerGeneration && !controller.signal.aborted) {
+            setStatus(stale);
           }
         } finally {
           if (pendingSvgRefresh === controller) pendingSvgRefresh = null;
@@ -586,6 +621,8 @@ export function createViewerControllerScript(): string {
       }
       fallbackSvgDataUrl = '';
       fallbackSvgElement = null;
+      fallbackSvgScope = null;
+      fallbackSvgSourceLength = 0;
       fallbackOriginalRegion = null;
       fallbackSvgWrapper = null;
       fallbackSvgStage = null;

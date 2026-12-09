@@ -472,6 +472,78 @@ describe.each([
   }
 
   if (_label === 'pcb') {
+    it('serializes composite SVG exports and retains only the latest queued revision', async () => {
+      const complete: Array<(svg: string) => void> = [];
+      const fallback = jest.fn(
+        () => new Promise<string>((resolve) => complete.push(resolve))
+      );
+      const provider = new ContextProvider(
+        createExtensionContextMock() as unknown as vscode.ExtensionContext,
+        fallback
+      );
+      const panel = createPanel();
+      const uri = vscode.Uri.file(tempFile);
+      await provider.resolveCustomEditor(
+        { uri } as vscode.CustomDocument,
+        panel as unknown as vscode.WebviewPanel
+      );
+      const request = (requestId: string) =>
+        panel.fireMessage({
+          type: 'requestSvgFallback',
+          payload: { requestId }
+        });
+      try {
+        const active = request('old');
+        expect(fallback).toHaveBeenCalledTimes(1);
+        await panel.fireMessage({
+          type: 'requestNativeInnerLayer',
+          payload: { requestId: 'concurrent-layer', layer: 'F.Cu' }
+        });
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'nativeInnerLayerUnavailable',
+          payload: { requestId: 'concurrent-layer' }
+        });
+        expect(fallback).toHaveBeenCalledTimes(1);
+        await panel.fireMessage({ type: 'requestRefresh' });
+        await request('middle');
+        await request('latest');
+        expect(fallback).toHaveBeenCalledTimes(1);
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallbackUnavailable',
+          payload: { requestId: 'middle' }
+        });
+        complete[0]!('<svg id="old"/>');
+        await jest.advanceTimersByTimeAsync(0);
+        expect(fallback).toHaveBeenCalledTimes(2);
+        complete[1]!('<svg id="latest"/>');
+        await active;
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallbackUnavailable',
+          payload: { requestId: 'old' }
+        });
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallback',
+          payload: { requestId: 'latest', svg: '<svg id="latest"/>' }
+        });
+        expect(panel.webview.postMessage).not.toHaveBeenCalledWith({
+          type: 'svgFallback',
+          payload: { requestId: 'old', svg: '<svg id="old"/>' }
+        });
+        panel.visible = false;
+        await request('hidden');
+        expect(fallback).toHaveBeenCalledTimes(2);
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallbackUnavailable',
+          payload: { requestId: 'hidden' }
+        });
+      } finally {
+        panel.fireDispose();
+        provider.dispose();
+      }
+    });
+  }
+
+  if (_label === 'pcb') {
     it('rejects a full-original native plot when its source changes while KiCad runs', async () => {
       let completePlot: ((svg: string | undefined) => void) | undefined;
       const fallback = jest.fn(

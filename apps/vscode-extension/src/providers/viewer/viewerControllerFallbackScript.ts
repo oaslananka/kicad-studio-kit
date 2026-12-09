@@ -126,7 +126,7 @@ export function createViewerControllerFallbackScript(): string {
       if (!svgText || generation !== viewerGeneration) {
         return false;
       }
-      showSvgFallback(svgText);
+      showSvgFallback(svgText, undefined, undefined, 'composite');
       rendererInitializing = false;
       setEngineState('cli-svg-fallback', reason);
       setStatus('CLI SVG fallback loaded: ' + payload.fileName);
@@ -222,7 +222,7 @@ export function createViewerControllerFallbackScript(): string {
         Math.max(0, fallbackSvgWrapper.scrollHeight - fallbackSvgWrapper.clientHeight));
     }
 
-    function showSvgFallback(svgText, originalRegion, previousViewport) {
+    function showSvgFallback(svgText, originalRegion, previousViewport, scope) {
       const preparedSvg = prepareSvgFallback(svgText);
       if (!preparedSvg) {
         throw new Error('The fallback SVG could not be normalized for responsive rendering.');
@@ -235,6 +235,8 @@ export function createViewerControllerFallbackScript(): string {
       const stage = document.createElement('div');
       stage.id = 'svg-fallback-stage';
       fallbackSvgElement = preparedSvg.element;
+      fallbackSvgScope = scope;
+      fallbackSvgSourceLength = svgText.length;
       fallbackOriginalRegion = originalRegion || null;
       fallbackSvgWrapper = wrapper;
       fallbackSvgStage = stage;
@@ -246,6 +248,7 @@ export function createViewerControllerFallbackScript(): string {
       viewerMount.replaceChildren(wrapper);
       renderHopOverOverlay();
       requestAnimationFrame(() => {
+        if (fallbackSvgWrapper !== wrapper || !wrapper.isConnected) return;
         if (previousViewport) {
           restoreFallbackViewport(previousViewport);
         } else {

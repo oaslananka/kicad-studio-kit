@@ -20,6 +20,91 @@ const demoDir =
 const digest = (source: Buffer | string) =>
   createHash('sha256').update(source).digest('hex');
 
+type RefreshPhase = {
+  at: number;
+  type: 'message' | 'status' | 'twoRaf';
+  detail: string | { type: string; base64Length?: number; svgLength?: number };
+};
+
+type ProfileWindow = Window & { __studioRefreshPhases?: RefreshPhase[] };
+
+async function observeRefreshPhases(frame: Frame): Promise<void> {
+  await frame.evaluate(() => {
+    const records: RefreshPhase[] = [];
+    (window as ProfileWindow).__studioRefreshPhases = records;
+    window.addEventListener(
+      'message',
+      (event) => {
+        const message = event.data;
+        if (
+          ['refresh', 'load', 'svgFallback', 'svgFallbackUnavailable'].includes(
+            message?.type
+          )
+        ) {
+          records.push({
+            at: Date.now(),
+            type: 'message',
+            detail: {
+              type: message.type,
+              base64Length: message.payload?.base64?.length,
+              svgLength: message.payload?.svg?.length
+            }
+          });
+        }
+      },
+      true
+    );
+    const status = document.getElementById('viewer-status');
+    if (!status) throw new Error('Missing viewer status');
+    new MutationObserver(() => {
+      const detail = status.textContent ?? '';
+      records.push({ at: Date.now(), type: 'status', detail });
+      if (
+        /^(Interactive renderer loaded:|CLI SVG fallback loaded:)/.test(detail)
+      ) {
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            records.push({ at: Date.now(), type: 'twoRaf', detail })
+          )
+        );
+      }
+    }).observe(status, { childList: true, characterData: true, subtree: true });
+  });
+}
+
+async function reportRefreshPhases(
+  frame: Frame,
+  kind: 'pcb' | 'sch',
+  label: 'auto' | 'manual',
+  startWall: number
+): Promise<void> {
+  const records = await frame.evaluate(async () => {
+    // Two rAFs are a paint opportunity, not a GPU completion timestamp.
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+    return (window as ProfileWindow).__studioRefreshPhases?.splice(0);
+  });
+  if (!records) throw new Error('Native profiling frame was replaced');
+  const screenshotStart = performance.now();
+  const screenshot = await frame.locator('#viewer-mount').screenshot({
+    path: test.info().outputPath(kind + '-' + label + '.png'),
+    timeout: 10000
+  });
+  console.log(
+    'NATIVE_REFRESH_PHASES',
+    JSON.stringify({
+      kind,
+      label,
+      screenshotMs: Math.round(performance.now() - screenshotStart),
+      screenshotSha256: digest(screenshot),
+      events: records
+        .filter((record) => record.at >= startWall)
+        .map((record) => ({ ...record, at: record.at - startWall }))
+    })
+  );
+}
+
 for (const kind of ['pcb', 'sch'] as const) {
   test(`native official KiCad ${kind}: same-metadata refresh and manual reload (#1071)`, async () => {
     const file = `RoyalBlue54L-Feather.kicad_${kind}`;
@@ -207,6 +292,18 @@ for (const kind of ['pcb', 'sch'] as const) {
         .toBe(true);
       if (!initial) throw new Error('Initial drawing missing');
       const baseline = initial as Drawing;
+      const profile = process.env.KICADSTUDIO_NATIVE_REFRESH_PROFILE === '1';
+      const profileFrame = current;
+      if (profile) {
+        if (!profileFrame) throw new Error('Missing native profiling frame');
+        await observeRefreshPhases(profileFrame);
+      }
+      const reportPhases = async (label: 'auto' | 'manual', wall: number) => {
+        if (!profile) return;
+        if (!current || current !== profileFrame)
+          throw new Error('Native profiling frame changed');
+        await reportRefreshPhases(current, kind, label, wall);
+      };
       console.log(
         'NATIVE_REFRESH_ENGINE',
         JSON.stringify({
@@ -244,6 +341,7 @@ for (const kind of ['pcb', 'sch'] as const) {
       const temp = copy + '.refresh-test';
       fs.writeFileSync(temp, updated);
       fs.utimesSync(temp, metadata.atime, metadata.mtime);
+      const autoWall = Date.now();
       const start = performance.now();
       fs.renameSync(temp, copy);
       expect(fs.statSync(copy).size).toBe(metadata.size);
@@ -263,6 +361,8 @@ for (const kind of ['pcb', 'sch'] as const) {
           elapsedMs: Math.round(performance.now() - start)
         })
       );
+
+      await reportPhases('auto', autoWall);
 
       // Change the setting through the actual VS Code settings editor.
       // An external write to settings.json plus a fixed sleep does not
@@ -327,6 +427,7 @@ for (const kind of ['pcb', 'sch'] as const) {
         else expect(visible?.revision).toBe(true);
       }
       console.log('NATIVE_MANUAL_ONLY_PREVIOUS_DRAWING_RETAINED ' + kind);
+      const manualWall = Date.now();
       const manualStart = performance.now();
       if (!current) throw new Error('Current viewer missing');
       await current.locator('#reload-btn').click();
@@ -339,6 +440,7 @@ for (const kind of ['pcb', 'sch'] as const) {
           elapsedMs: Math.round(performance.now() - manualStart)
         })
       );
+      await reportPhases('manual', manualWall);
     } finally {
       await session.close();
       expect(digest(fs.readFileSync(source))).toBe(originalDigest);
