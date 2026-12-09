@@ -465,7 +465,16 @@ suite('Extension Integration', () => {
             vscode.ConfigurationTarget.Workspace
           );
         } finally {
-          fs.rmSync(fixture, { recursive: true, force: true });
+          // VS Code's Windows file watchers can hold the directory briefly
+          // after settings restoration. Retry only transient filesystem
+          // errors using Node's bounded retry policy; persistent failure
+          // remains a failing test.
+          await fs.promises.rm(fixture, {
+            recursive: true,
+            force: true,
+            maxRetries: 5,
+            retryDelay: 200
+          });
         }
       }
     }
@@ -615,7 +624,21 @@ suite('Extension Integration', () => {
       );
       assert.deepStrictEqual(vscode.languages.getDiagnostics(cleanUri), []);
     } finally {
-      fs.rmSync(tempDir, { recursive: true, force: true });
+      // Release the test editor before removing its watched temporary files.
+      if (
+        vscode.window.activeTextEditor?.document.uri.toString() ===
+        dirtyUri.toString()
+      ) {
+        await vscode.commands.executeCommand(
+          'workbench.action.closeActiveEditor'
+        );
+      }
+      await fs.promises.rm(tempDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 200
+      });
     }
   });
 });
