@@ -774,7 +774,7 @@ export function createViewerControllerFallbackScript(): string {
         if (ev.key === '+' || ev.key === '=') zoomCurrentViewer(1);
         if (ev.key === '-') zoomCurrentViewer(-1);
         if (ev.key === 'r' || ev.key === 'R') {
-          vscode.postMessage({ type: 'requestRefresh' });
+          requestSourceRefresh();
         }
       };
       window.addEventListener('keydown', keydownHandler);

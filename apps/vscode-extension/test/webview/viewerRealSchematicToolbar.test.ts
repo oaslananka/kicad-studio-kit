@@ -171,7 +171,22 @@ test('native KiCanvas schematic Fit/zoom/grid/theme change rendered camera and p
   expect((await readMessages(page)).some((m) => m.type === 'openInKiCad')).toBe(
     true
   );
+  const fixture = path.resolve(
+    __dirname,
+    '../../../../examples/led-basic/KICAD_TEST.kicad_sch'
+  );
   await page.locator('#reload-btn').click();
+  await expect
+    .poll(async () =>
+      (await readMessages(page)).some((m) => m.type === 'requestRefresh')
+    )
+    .toBe(true);
+  // The real host rereads the source and replies to requestRefresh.
+  await page.evaluate(
+    (base64) =>
+      window.postMessage({ type: 'refresh', payload: { base64 } }, '*'),
+    fs.readFileSync(fixture).toString('base64')
+  );
   await expect(page.locator('#viewer-status')).toHaveText(
     'Interactive renderer loaded: KICAD_TEST.kicad_sch',
     { timeout: 30000 }
