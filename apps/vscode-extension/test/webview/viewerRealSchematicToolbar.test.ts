@@ -184,7 +184,11 @@ test('native KiCanvas schematic Fit/zoom/grid/theme change rendered camera and p
   // The real host rereads the source and replies to requestRefresh.
   await page.evaluate(
     (base64) =>
-      window.postMessage({ type: 'refresh', payload: { base64 } }, '*'),
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'refresh', payload: { base64 } }
+        })
+      ),
     fs.readFileSync(fixture).toString('base64')
   );
   await expect(page.locator('#viewer-status')).toHaveText(

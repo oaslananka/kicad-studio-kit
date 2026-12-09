@@ -1416,6 +1416,92 @@ describe.each([
     provider.dispose();
   });
 
+  it('cancels queued external refresh when its last panel closes (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    (provider as any).externalFileChanged(uri);
+    panel.fireDispose();
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(workspace.fs.readFile).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    provider.dispose();
+  });
+
+  it('does not send a late manual read error to a closed viewer (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    let failRead: ((reason: Error) => void) | undefined;
+    (workspace.fs.readFile as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<Buffer>((_resolve, reject) => {
+          failRead = reject;
+        })
+    );
+    const pending = panel.fireMessage({ type: 'requestRefresh' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(failRead).toBeDefined();
+    panel.fireDispose();
+    failRead?.(new Error('Source disappeared'));
+    await pending;
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    provider.dispose();
+  });
+
+  it('delivers the newest source after another save arrives during message delivery (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    const first = sourceText.replace('R1', 'R8');
+    const latest = sourceText.replace('R1', 'R9');
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(first));
+    let finishDelivery: ((value: boolean) => void) | undefined;
+    panel.webview.postMessage.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishDelivery = resolve;
+        })
+    );
+    const pending = panel.fireMessage({ type: 'requestRefresh' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(finishDelivery).toBeDefined();
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(latest));
+    (provider as any).externalFileChanged(uri);
+    finishDelivery?.(true);
+    await pending;
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(2);
+    expect(panel.webview.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(latest).toString('base64')
+        })
+      })
+    );
+    provider.dispose();
+  });
+
   it('coalesces a burst of external updates to one redraw and ignores unchanged events (#849)', async () => {
     let changed: ((uri: vscode.Uri) => void) | undefined;
     const watcher = {

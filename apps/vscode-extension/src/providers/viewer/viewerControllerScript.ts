@@ -178,7 +178,7 @@ export function createViewerControllerScript(): string {
       return typeof translate === 'function' ? translate(message) : message;
     }
 
-    document.getElementById('reload-btn').addEventListener('click', requestSourceRefresh);
+    document.getElementById('reload-btn').addEventListener('click', reloadViewer);
     document.getElementById('open-kicad-btn').addEventListener('click', openInKiCad);
     document.getElementById('error-reload-btn').addEventListener('click', requestSourceRefresh);
     document.getElementById('error-open-btn').addEventListener('click', openInKiCad);
@@ -347,6 +347,16 @@ export function createViewerControllerScript(): string {
         type: 'requestPartialPreview',
         payload: { action, ...(bounds ? { bounds } : {}) }
       });
+    }
+
+    function reloadViewer() {
+      // Returning from a native layer plot to its already loaded bounded
+      // preview is a view change, not a new read of the oversized source.
+      if (payload.partialPreview && fallbackSvgWrapper?.isConnected) {
+        void initViewer();
+        return;
+      }
+      requestSourceRefresh();
     }
 
     function requestSourceRefresh() {

@@ -431,7 +431,7 @@ export function createViewerControllerRenderingScript(): string {
             ? 'FULL ORIGINAL ' + layer + ' — This read-only native KiCad plot shows the original board. ' +
               'The interactive preview remains partial and omits zone fills, pads and other geometry. ' +
               'This plot is not DRC or net-continuity validation. ' +
-              'Use Reload viewer to return to the partial preview.'
+              'Use Reload viewer to return to the previously loaded partial preview.'
             : partialPreviewBannerText;
         }
         setEngineState('cli-svg-fallback', 'Native KiCad ' + layer + ' plot');

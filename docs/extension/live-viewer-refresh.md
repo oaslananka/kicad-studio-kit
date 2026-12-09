@@ -78,6 +78,10 @@ The existing setting `kicadstudio.viewer.autoRefresh` (default: `true`)
 controls automatic save-based and external-change refresh. Disable it to
 use manual refresh only. In an embedded viewer, press **R** or select
 **Reload Viewer** to request a fresh read of the saved source.
+When returning from a native layer plot to a large PCB's already loaded,
+explicitly incomplete partial preview, the toolbar returns to that bounded
+snapshot instead of rereading the oversized source. Start a new preview region
+to inspect a fresh bounded source; a partial snapshot is not the full design.
 
 Refresh targets the **embedded KiCanvas preview**, not the KiCad editors.
 Rendering is not incremental; large boards may take longer to redraw.

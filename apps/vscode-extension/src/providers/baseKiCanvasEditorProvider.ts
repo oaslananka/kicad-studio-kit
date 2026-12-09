@@ -841,50 +841,61 @@ export abstract class BaseKiCanvasEditorProvider
         if (manual && this.panels.has(key)) this.pendingManual.add(key);
         return;
       }
-      const delivered = this.lastRendered.get(key);
-      const fetched = result.fetched;
-      const pendingVisible = [...(this.panels.get(key) ?? [])].some(
-        (panel) => panel.visible && this.panelInfo.get(panel)?.pendingRefresh
-      );
-      if (
-        external &&
-        !manual &&
-        !pendingVisible &&
-        fetched.contentDigest !== undefined &&
-        delivered?.contentDigest === fetched.contentDigest &&
-        delivered.mtimeMs === fetched.mtimeMs &&
-        delivered.size === fetched.size
-      ) {
+      if (external && !manual && this.hasDeliveredSource(key, result.fetched)) {
         this.pendingExternal.delete(key);
         return;
       }
       await this.publishRefresh(uri, key, result, external || manual, revision);
     } catch (error) {
-      if (manual) {
-        this.invalidateFileCache(uri);
-        this.viewerState.recordError(uri, error, {
-          project: this.resolveProject?.(uri)
-        });
-        for (const panel of this.panels.get(key) ?? []) {
-          if (panel.visible) {
-            await panel.webview.postMessage({ type: 'refreshError' });
-          }
-        }
-      } else if (!external) {
-        this.viewerState.recordError(uri, error, {
-          project: this.resolveProject?.(uri)
-        });
-        throw error;
-      }
-      // Incomplete external writes retain the previous valid image until
-      // the next event or focus; never retry a failing read indefinitely.
-      this.invalidateFileCache(uri);
+      await this.handleRefreshError(uri, key, error, manual, external);
     } finally {
       this.refreshing.delete(key);
       if (revision !== (this.changeRevision.get(key) ?? 0)) {
         this.scheduleRefresh(uri);
       }
     }
+  }
+
+  private hasDeliveredSource(key: string, fetched: CachedFilePayload): boolean {
+    const delivered = this.lastRendered.get(key);
+    const pendingVisible = [...(this.panels.get(key) ?? [])].some(
+      (panel) => panel.visible && this.panelInfo.get(panel)?.pendingRefresh
+    );
+    return (
+      !pendingVisible &&
+      fetched.contentDigest !== undefined &&
+      delivered?.contentDigest === fetched.contentDigest &&
+      delivered.mtimeMs === fetched.mtimeMs &&
+      delivered.size === fetched.size
+    );
+  }
+
+  private async handleRefreshError(
+    uri: vscode.Uri,
+    key: string,
+    error: unknown,
+    manual: boolean,
+    external: boolean
+  ): Promise<void> {
+    if (manual || !external) {
+      this.viewerState.recordError(uri, error, {
+        project: this.resolveProject?.(uri)
+      });
+    }
+    if (manual) {
+      this.invalidateFileCache(uri);
+      // Deliver sequentially to avoid an unbounded fan-out of webview work.
+      for (const panel of this.panels.get(key) ?? []) {
+        if (panel.visible) {
+          await panel.webview.postMessage({ type: 'refreshError' });
+        }
+      }
+    } else if (!external) {
+      throw error;
+    }
+    // Incomplete external writes retain the previous valid image until
+    // the next event or focus; never retry a failing read indefinitely.
+    this.invalidateFileCache(uri);
   }
 
   private scheduleRefresh(uri: vscode.Uri): void {
@@ -1133,22 +1144,7 @@ export abstract class BaseKiCanvasEditorProvider
     const mtimeMs = stat.mtime;
     const cached = this.fileCache.get(cacheKey);
     if (isCurrentCacheEntry(cached, mtimeMs, stat.size)) {
-      const restoreState = this.withWorkspaceViewerPreferences(
-        uri,
-        this.viewerState.getState(uri)
-      );
-      return {
-        fileName,
-        base64: cached.base64,
-        disabledReason: cached.disabledReason,
-        theme: this.theme,
-        fallbackBackground: resolveViewerFallbackBackground(
-          this.fileType,
-          this.theme
-        ),
-        ...(cached.metadata ? { metadata: cached.metadata } : {}),
-        ...(restoreState ? { restoreState } : {})
-      };
+      return this.toViewerPayload(uri, fileName, cached);
     }
 
     const largeFileThresholdBytes = Math.max(
@@ -1199,23 +1195,29 @@ export abstract class BaseKiCanvasEditorProvider
     };
     this.fileCache.set(cacheKey, nextPayload);
 
+    return this.toViewerPayload(uri, fileName, nextPayload);
+  }
+
+  private toViewerPayload(
+    uri: vscode.Uri,
+    fileName: string,
+    source: CachedFilePayload
+  ): ViewerPayload {
+    const restoreState = this.withWorkspaceViewerPreferences(
+      uri,
+      this.viewerState.getState(uri)
+    );
     return {
       fileName,
-      base64: nextPayload.base64,
-      disabledReason: nextPayload.disabledReason,
+      base64: source.base64,
+      disabledReason: source.disabledReason,
       theme: this.theme,
       fallbackBackground: resolveViewerFallbackBackground(
         this.fileType,
         this.theme
       ),
-      ...(nextPayload.metadata ? { metadata: nextPayload.metadata } : {}),
-      ...(() => {
-        const restoreState = this.withWorkspaceViewerPreferences(
-          uri,
-          this.viewerState.getState(uri)
-        );
-        return restoreState ? { restoreState } : {};
-      })()
+      ...(source.metadata ? { metadata: source.metadata } : {}),
+      ...(restoreState ? { restoreState } : {})
     };
   }
 
@@ -1367,33 +1369,39 @@ function isCompleteKiCadFile(
   const header = fileType === 'board' ? '(kicad_pcb' : '(kicad_sch';
   const trimmed = source.trim();
   if (!trimmed.startsWith(header) || !trimmed.endsWith(')')) return false;
+  return hasSingleRoot(trimmed);
+}
+
+function hasSingleRoot(source: string): boolean {
   let depth = 0;
-  let quoted = false;
-  let escaped = false;
-  let comment = false;
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const ch = trimmed[i];
-    if (comment) {
-      if (ch === '\n') comment = false;
-      continue;
-    }
-    if (quoted) {
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === '"') quoted = false;
-      continue;
-    }
-    if (ch === ';') comment = true;
-    else if (ch === '"') quoted = true;
-    else if (ch === '(') depth += 1;
-    else if (ch === ')') {
+  for (let index = 0; index < source.length; index += 1) {
+    const ch = source[index];
+    if (ch === ';') {
+      index = source.indexOf('\n', index);
+      if (index < 0) return false;
+    } else if (ch === '"') {
+      index = findQuotedEnd(source, index);
+      if (index < 0) return false;
+    } else if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
       depth -= 1;
-      // A single KiCad root expression must span the entire source.
-      if (depth === 0 && i !== trimmed.length - 1) return false;
-      if (depth < 0) return false;
+      // The first root close must be the final non-whitespace character.
+      if (depth === 0) return index === source.length - 1;
     }
   }
-  return depth === 0 && !quoted && !comment;
+  return false;
+}
+
+function findQuotedEnd(source: string, start: number): number {
+  for (let index = start + 1; index < source.length; index += 1) {
+    if (source[index] === '\\') {
+      index += 1;
+    } else if (source[index] === '"') {
+      return index;
+    }
+  }
+  return -1;
 }
 
 const BUILTIN_DEFAULT_BACKGROUNDS = {

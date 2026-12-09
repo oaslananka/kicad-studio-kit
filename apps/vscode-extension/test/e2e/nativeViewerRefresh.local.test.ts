@@ -29,6 +29,8 @@ for (const kind of ['pcb', 'sch'] as const) {
         process.env.KICADSTUDIO_LOCAL_WINDOWS_ACCEPTANCE === '1') ||
       (process.platform === 'linux' &&
         process.env.KICADSTUDIO_LOCAL_LINUX_ACCEPTANCE === '1');
+    // Opt-in only: genuine installed KiCad demo and native desktop host are
+    // not supplied by hosted CI; the portable browser contracts run there.
     test.skip(
       !enabled || !fs.existsSync(source),
       'Requires an opted-in local KiCad 10 official demo'
