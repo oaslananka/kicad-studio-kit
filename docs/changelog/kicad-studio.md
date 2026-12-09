@@ -16,6 +16,13 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.20](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.19...vscode-extension-v2.7.20) (2026-12-09)
+
+
+### Bug Fixes
+
+* **kicad-studio:** refresh active PCB SVG plots directly ([#1077](https://github.com/oaslananka/kicad-studio-kit/issues/1077)) ([5dd29ad](https://github.com/oaslananka/kicad-studio-kit/commit/5dd29adc59f18e276e2b2be840eb0d3b397829bd))
+
 ## [2.7.19](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.18...vscode-extension-v2.7.19) (2026-12-09)
 
 
