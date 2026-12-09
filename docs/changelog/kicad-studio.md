@@ -16,6 +16,13 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.18](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.17...vscode-extension-v2.7.18) (2026-12-09)
+
+
+### Bug Fixes
+
+* **kicad-studio:** document December dependency security updates ([#1068](https://github.com/oaslananka/kicad-studio-kit/issues/1068)) ([6ed2a80](https://github.com/oaslananka/kicad-studio-kit/commit/6ed2a807307bc9073830f3b9c19593ff796d038b))
+
 ## [2.7.17](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.16...vscode-extension-v2.7.17) (2026-11-20)
 
 
