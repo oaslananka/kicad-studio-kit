@@ -252,7 +252,9 @@ export async function collectWorkspaceFiles(
     }
   };
   await visit(root, []);
-  return result.sort((left, right) => left.localeCompare(right, 'en'));
+  return result.sort((left, right) =>
+    left === right ? 0 : left < right ? -1 : 1
+  );
 }
 
 export async function findFirstDiscoveredFile(
