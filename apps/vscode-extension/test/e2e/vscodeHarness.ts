@@ -28,6 +28,7 @@ export interface VsCodeSession {
   page: Page;
   logs: string[];
   workspacePath: string;
+  userSettingsPath: string;
   close(): Promise<void>;
 }
 
@@ -155,6 +156,7 @@ export async function launchVsCodeWithFixtures(
       page,
       logs,
       workspacePath,
+      userSettingsPath: path.join(userDataDir, 'User', 'settings.json'),
       async close() {
         await closeSession(browser, child, [
           workspaceRoot,

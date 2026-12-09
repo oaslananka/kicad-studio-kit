@@ -264,27 +264,69 @@ for (const kind of ['pcb', 'sch'] as const) {
         })
       );
 
-      // Use the existing manual-only setting in the workspace copy to ensure
-      // the toolbar must ask the host for fresh bytes, not redraw its cache.
-      const settingsPath = path.join(
-        session.workspacePath,
-        '.vscode',
-        'settings.json'
-      );
-      fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
-      const settings = fs.existsSync(settingsPath)
-        ? JSON.parse(fs.readFileSync(settingsPath, 'utf8'))
-        : {};
-      fs.writeFileSync(
-        settingsPath,
-        JSON.stringify({ ...settings, 'kicadstudio.viewer.autoRefresh': false })
-      );
-      // Allow the VS Code configuration notification to be processed.
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      // Change the setting through the actual VS Code settings editor.
+      // An external write to settings.json plus a fixed sleep does not
+      // establish that the extension host has observed the effective value.
+      // Move focus out of the interactive KiCanvas iframe first; otherwise
+      // its keyboard handling can swallow the workbench shortcut.
+      await entry.click();
+      const editor = session.page.locator('.settings-editor');
+      await expect(async () => {
+        if (!(await editor.isVisible())) {
+          await session.page.keyboard.press('Control+,');
+        }
+        await expect(editor).toBeVisible({ timeout: 4000 });
+      }).toPass({ timeout: 30000 });
+      await session.page.keyboard.type('@id:kicadstudio.viewer.autoRefresh');
+      const toggle = editor.getByRole('checkbox', {
+        name: 'kicadstudio.viewer.autoRefresh'
+      });
+      await expect(toggle).toBeVisible({ timeout: 15000 });
+      await expect(toggle).toHaveAttribute('aria-checked', 'true');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-checked', 'false');
+      // The checkbox's local visual state can change before VS Code commits
+      // the setting. Wait for the isolated profile's actual persisted value.
+      await expect
+        .poll(
+          () => {
+            try {
+              return JSON.parse(
+                fs.readFileSync(session.userSettingsPath, 'utf8')
+              )['kicadstudio.viewer.autoRefresh'];
+            } catch {
+              return undefined;
+            }
+          },
+          { timeout: 15000 }
+        )
+        .toBe(false);
+      console.log('NATIVE_AUTO_REFRESH_SETTING_PERSISTED ' + kind);
+      const closeSettings = session.page.getByRole('button', {
+        name: 'Close Modal Editor (Escape)'
+      });
+      if (await closeSettings.isVisible()) await closeSettings.click();
+      else
+        await session.page
+          .locator('.tab')
+          .filter({ hasText: file })
+          .first()
+          .click();
+      await expect(session.page.locator('.tab.active')).toContainText(file);
+      await waitForRevision(afterMarker, changed.geometry || undefined);
+      console.log('NATIVE_AUTO_REFRESH_SETTING_DISABLED ' + kind);
       fs.writeFileSync(copy, original);
       fs.utimesSync(copy, metadata.atime, metadata.mtime);
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      await waitForRevision(afterMarker, changed.geometry || undefined);
+      // Verify the previous revision remains visible throughout the
+      // observation window, not just after a potentially missed event.
+      for (let sample = 0; sample < 6; sample += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const visible = await drawing(afterMarker);
+        expect(visible?.engine).toBe(changed.engine);
+        if (changed.geometry) expect(visible?.geometry).toBe(changed.geometry);
+        else expect(visible?.revision).toBe(true);
+      }
+      console.log('NATIVE_MANUAL_ONLY_PREVIOUS_DRAWING_RETAINED ' + kind);
       const manualStart = performance.now();
       if (!current) throw new Error('Current viewer missing');
       await current.locator('#reload-btn').click();
