@@ -118,6 +118,34 @@ test("fixture with expected supply-chain settings passes", () => {
   }
 });
 
+test("CI package manager follows the manifest without mismatch suppression", () => {
+  const repoRoot = createFixture();
+  const workflow = path.join(repoRoot, ".github/workflows/ci.yml");
+  try {
+    writeFileSync(
+      workflow,
+      "steps:\n  - run: corepack enable pnpm\n  - run: corepack install\n  - run: corepack pnpm install --frozen-lockfile\n# corepack prepare pnpm@11.6.0 --activate\n",
+    );
+    assert.deepEqual(validatePnpmSupplyChain(repoRoot), []);
+    writeFileSync(
+      workflow,
+      "env:\n  pnpm_config_pm_on_fail: ignore\nsteps:\n  - run: corepack prepare pnpm@11.6.0 --activate\n",
+    );
+    const expected = [
+      ".github/workflows/ci.yml must use the project packageManager pin, not a hard-coded Corepack pnpm activation",
+      ".github/workflows/ci.yml must not suppress pnpm packageManager version mismatches",
+    ];
+    assert.deepEqual(validatePnpmSupplyChain(repoRoot), expected);
+    writeFileSync(
+      workflow,
+      'env:\n  PNPM_CONFIG_PM_ON_FAIL: "warn"\nsteps:\n  - run: |\n      corepack install --global pnpm@11.6.0\n',
+    );
+    assert.deepEqual(validatePnpmSupplyChain(repoRoot), expected);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
 test("required security job cannot fall back to a raw unaudited patch exception", () => {
   const repoRoot = createFixture({
     securityWorkflow: [
