@@ -252,9 +252,10 @@ export async function collectWorkspaceFiles(
     }
   };
   await visit(root, []);
-  return result.sort((left, right) =>
-    left === right ? 0 : left < right ? -1 : 1
-  );
+  return result.sort((left, right) => {
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  });
 }
 
 export async function findFirstDiscoveredFile(

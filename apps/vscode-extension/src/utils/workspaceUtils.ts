@@ -111,7 +111,9 @@ export async function workspaceHasVariants(
     return false;
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(projectFile, 'utf8')) as {
+    const parsed = JSON.parse(
+      await fs.promises.readFile(projectFile, 'utf8')
+    ) as {
       variants?: unknown[];
       design_variants?: unknown[];
     };

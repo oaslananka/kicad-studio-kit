@@ -10,9 +10,9 @@
   "vscodeVersion": "1.149.1",
   "kicadVersion": "10.0.8",
   "sourceContractVersion": 5,
-  "sourceFingerprint": "bb894dc54303e2edd574c3a81e123a2fc1fe3c05fc39598687e65adaf3fb225f",
+  "sourceFingerprint": "1a439e5e374f6145ed86f554d266e73613df3c25c2a4de9086be33d3e285d359",
   "screenshots": {
-    "project-tree.png": "542c0a8c07e0626d7e8212723674e55a1a42398c9a1575681ab07945878cc4b0",
+    "project-tree.png": "c24ca809c1c1aeafbd49eb579310b727f3853c678c8f14ac7c0470d4e811d162",
     "schematic-viewer.png": "cb0bf18ba2992819390eae3f61a975535b3e6097e556cf90a71b665ea51b779b",
     "pcb-viewer.png": "aa28712da7dae106da5f603749c018a09277b637204dd90b40d3b4f844736ec1",
     "drc-results.png": "44f6268a286072eab63f50bbd53ece673325b474dbef2b2fe788bdd44b3a1432",

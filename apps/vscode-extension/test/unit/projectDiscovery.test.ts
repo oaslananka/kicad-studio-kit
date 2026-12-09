@@ -2,10 +2,16 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { collectWorkspaceFiles } from '../../src/workspace/projectDiscovery';
+import {
+  collectWorkspaceFiles,
+  findFirstDiscoveredFile
+} from '../../src/workspace/projectDiscovery';
 import { discoverKiCadProjects } from '../../src/workspace/projectContext';
 import { KiCadProjectTreeProvider } from '../../src/providers/projectTreeProvider';
-import { resolveTargetFile } from '../../src/utils/workspaceUtils';
+import {
+  resolveTargetFile,
+  workspaceHasVariants
+} from '../../src/utils/workspaceUtils';
 import { __setConfiguration, workspace, Uri, window } from './vscodeMock';
 
 jest.mock('vscode', () => jest.requireActual('./vscodeMock'), {
@@ -200,6 +206,66 @@ describe('#1064 workspace project discovery exclusions', () => {
         (p) => p.name
       )
     ).toEqual(['main']);
+  });
+
+  it('skips unreadable directories and ignores unreadable local ignore files', async () => {
+    write('blocked/noise.kicad_pcb');
+    const board = write('visible/board.kicad_pcb');
+    write('visible/.gitignore', '*.kicad_pcb');
+    const readDir = fs.promises.readdir.bind(fs.promises);
+    const readFile = fs.promises.readFile.bind(fs.promises);
+    jest.spyOn(fs.promises, 'readdir').mockImplementation((async (
+      ...args: Parameters<typeof fs.promises.readdir>
+    ) => {
+      if (String(args[0]) === path.join(root, 'blocked'))
+        throw new Error('EACCES');
+      return readDir(...args);
+    }) as typeof fs.promises.readdir);
+    jest.spyOn(fs.promises, 'readFile').mockImplementation((async (
+      ...args: Parameters<typeof fs.promises.readFile>
+    ) => {
+      if (String(args[0]) === path.join(root, 'visible', '.gitignore'))
+        throw new Error('EACCES');
+      return readFile(...args);
+    }) as typeof fs.promises.readFile);
+    expect(
+      await collectWorkspaceFiles(root, (n) => n.endsWith('.kicad_pcb'))
+    ).toEqual([board]);
+  });
+
+  it('falls through empty workspace roots and applies explicit discovery exclusions', async () => {
+    const empty = path.join(root, 'empty');
+    fs.mkdirSync(empty);
+    const board = write('second/b.kicad_pcb');
+    write('second/a.kicad_pcb');
+    workspace.workspaceFolders = [
+      { uri: Uri.file(empty) },
+      { uri: Uri.file(path.join(root, 'second')) }
+    ] as never;
+    await expect(
+      findFirstDiscoveredFile('**/*.kicad_pcb', '**/a.kicad_pcb')
+    ).resolves.toBe(board);
+    await expect(
+      findFirstDiscoveredFile('**/*.kicad_sch')
+    ).resolves.toBeUndefined();
+  });
+
+  it('reads variant definitions asynchronously and handles absent or malformed projects', async () => {
+    await expect(workspaceHasVariants(undefined)).resolves.toBe(false);
+    await expect(
+      workspaceHasVariants(write('bad.kicad_pro', 'invalid'))
+    ).resolves.toBe(false);
+    await expect(
+      workspaceHasVariants(write('empty.kicad_pro', '{}'))
+    ).resolves.toBe(false);
+    await expect(
+      workspaceHasVariants(write('variant.kicad_pro', '{"variants":[{}]}'))
+    ).resolves.toBe(true);
+    await expect(
+      workspaceHasVariants(
+        write('legacy.kicad_pro', '{"design_variants":[{}]}')
+      )
+    ).resolves.toBe(true);
   });
 
   it('does not follow directory junctions into another workspace path', async () => {
