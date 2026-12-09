@@ -29,12 +29,21 @@ type RefreshPhase = {
 type ProfileWindow = Window & { __studioRefreshPhases?: RefreshPhase[] };
 
 async function observeRefreshPhases(frame: Frame): Promise<void> {
-  await frame.evaluate(() => {
+  const parent = frame.parentFrame();
+  if (!parent) throw new Error('Missing VS Code webview preloader');
+  const expectedOrigin = await parent.evaluate(() => window.origin);
+  if (!expectedOrigin || expectedOrigin === 'null') {
+    throw new Error('Cannot establish a non-opaque webview preloader origin');
+  }
+  await frame.evaluate((origin) => {
     const records: RefreshPhase[] = [];
     (window as ProfileWindow).__studioRefreshPhases = records;
     window.addEventListener(
       'message',
       (event) => {
+        // VS Code masks window.parent in the content frame. Obtain the
+        // actual preloader origin through Playwright's frame tree instead.
+        if (event.origin !== origin || !event.isTrusted) return;
         const message = event.data;
         if (
           ['refresh', 'load', 'svgFallback', 'svgFallbackUnavailable'].includes(
@@ -69,7 +78,7 @@ async function observeRefreshPhases(frame: Frame): Promise<void> {
         );
       }
     }).observe(status, { childList: true, characterData: true, subtree: true });
-  });
+  }, expectedOrigin);
 }
 
 async function reportRefreshPhases(
@@ -86,6 +95,18 @@ async function reportRefreshPhases(
     return (window as ProfileWindow).__studioRefreshPhases?.splice(0);
   });
   if (!records) throw new Error('Native profiling frame was replaced');
+  const events = records.filter((record) => record.at >= startWall);
+  // A wrong host/origin assumption must fail the profiling test, not silently
+  // remove message-arrival milestones from its evidence.
+  expect(
+    events.some(
+      (record) =>
+        record.type === 'message' &&
+        typeof record.detail !== 'string' &&
+        record.detail.type === 'refresh'
+    )
+  ).toBe(true);
+  expect(events.some((record) => record.type === 'twoRaf')).toBe(true);
   const screenshotStart = performance.now();
   const screenshot = await frame.locator('#viewer-mount').screenshot({
     path: test.info().outputPath(kind + '-' + label + '.png'),

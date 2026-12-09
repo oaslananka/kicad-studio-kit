@@ -83,27 +83,26 @@ test('refreshes a bounded composite PCB plot without remounting KiCanvas and kee
           if (requests === 1) {
             // Deliberately deliver the superseded request after the latest.
             setTimeout(() => {
-              window.postMessage(response, '*');
+              window.dispatchEvent(
+                new MessageEvent('message', { data: response })
+              );
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => {
+                  mount.setAttribute('data-qa-late-response', 'sent');
+                })
+              );
             }, 200);
           } else {
-            queueMicrotask(() => window.postMessage(response, '*'));
+            queueMicrotask(() =>
+              window.dispatchEvent(
+                new MessageEvent('message', { data: response })
+              )
+            );
           }
         }
         return originalPush(...entries);
       };
       const mount = document.getElementById('viewer-mount')!;
-      window.addEventListener('message', (event) => {
-        if (
-          event.data?.type === 'svgFallback' &&
-          event.data?.payload?.svg?.includes('OBSOLETE')
-        ) {
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              mount.setAttribute('data-qa-late-response', 'sent');
-            })
-          );
-        }
-      });
       const observer = new MutationObserver(() => {
         if (
           !mount.querySelector('#svg-fallback-view') ||
@@ -123,8 +122,12 @@ test('refreshes a bounded composite PCB plot without remounting KiCanvas and kee
         base64: encoded,
         metadata: { layers: [{ name: 'B.Cu', kind: 'signal', visible: true }] }
       };
-      window.postMessage({ type: 'refresh', payload }, '*');
-      window.postMessage({ type: 'refresh', payload }, '*');
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'refresh', payload } })
+      );
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'refresh', payload } })
+      );
     },
     { encoded: base64, plot: svg }
   );
@@ -160,9 +163,10 @@ test('refreshes a bounded composite PCB plot without remounting KiCanvas and kee
   );
   await page.evaluate(
     (encoded) =>
-      window.postMessage(
-        { type: 'refresh', payload: { base64: encoded } },
-        '*'
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'refresh', payload: { base64: encoded } }
+        })
       ),
     base64
   );
@@ -179,9 +183,10 @@ test('refreshes a bounded composite PCB plot without remounting KiCanvas and kee
   for (const expectedCount of [5, 6]) {
     await page.evaluate(
       (encoded) =>
-        window.postMessage(
-          { type: 'refresh', payload: { base64: encoded } },
-          '*'
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'refresh', payload: { base64: encoded } }
+          })
         ),
       base64
     );
@@ -207,9 +212,10 @@ test('refreshes a bounded composite PCB plot without remounting KiCanvas and kee
   );
   await page.evaluate(
     (encoded) =>
-      window.postMessage(
-        { type: 'refresh', payload: { base64: encoded } },
-        '*'
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'refresh', payload: { base64: encoded } }
+        })
       ),
     base64
   );
@@ -250,15 +256,13 @@ test('does not treat an explicit native copper layer as a composite PCB fallback
     const request = messages.findLast(
       (entry) => entry.type === 'requestNativeInnerLayer'
     );
-    window.postMessage(
-      {
-        type: 'nativeInnerLayerSvg',
-        payload: {
-          requestId: request.payload.requestId,
-          svg: plot
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'nativeInnerLayerSvg',
+          payload: { requestId: request.payload.requestId, svg: plot }
         }
-      },
-      '*'
+      })
     );
   }, svg);
   await expect(page.locator('#viewer-status')).toContainText(
@@ -269,9 +273,13 @@ test('does not treat an explicit native copper layer as a composite PCB fallback
   ).toBeHidden();
   await page.evaluate(
     ({ encoded, layers }) =>
-      window.postMessage(
-        { type: 'refresh', payload: { base64: encoded, metadata: layers } },
-        '*'
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'refresh',
+            payload: { base64: encoded, metadata: layers }
+          }
+        })
       ),
     { encoded: base64, layers: metadata }
   );
