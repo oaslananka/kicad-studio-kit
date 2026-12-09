@@ -902,11 +902,36 @@ export abstract class BaseKiCanvasEditorProvider
     }
   }
 
-  protected async refreshDocument(uri: vscode.Uri): Promise<void> {
+  private skipDisabledAutomaticRefresh(
+    key: string,
+    automatic: boolean
+  ): boolean {
+    if (
+      !automatic ||
+      vscode.workspace
+        .getConfiguration()
+        .get<boolean>(SETTINGS.viewerAutoRefresh, true)
+    ) {
+      return false;
+    }
+    // A queued watcher/save event is not an explicit request. Do not let it
+    // deliver a newer drawing after the user switches to manual-only mode.
+    this.pendingExternal.delete(key);
+    this.settleRetries.delete(key);
+    this.deliveryRetries.delete(key);
+    return true;
+  }
+
+  protected async refreshDocument(
+    uri: vscode.Uri,
+    scheduled = false
+  ): Promise<void> {
     const key = uri.toString();
     if (!this.hasVisiblePanel(key) || this.refreshing.has(key)) return;
     const manual = this.pendingManual.has(key);
     const external = this.pendingExternal.has(key);
+    const automatic = !manual && (scheduled || external);
+    if (this.skipDisabledAutomaticRefresh(key, automatic)) return;
     if ((external || manual) && this.hasUnsavedEditor(key)) {
       // Preserve unsaved editor contents; the save hook retries the update.
       return;
@@ -920,12 +945,14 @@ export abstract class BaseKiCanvasEditorProvider
         if (manual) this.pendingManual.add(key);
         return;
       }
+      if (this.skipDisabledAutomaticRefresh(key, automatic)) return;
       const result = await this.readRefreshPayload(
         uri,
         key,
         external || manual,
         revision
       );
+      if (this.skipDisabledAutomaticRefresh(key, automatic)) return;
       if (!result) {
         if (manual && this.panels.has(key)) this.pendingManual.add(key);
         return;
@@ -997,7 +1024,7 @@ export abstract class BaseKiCanvasEditorProvider
       key,
       setTimeout(() => {
         this.refreshDebounce.delete(key);
-        void this.refreshDocument(uri);
+        void this.refreshDocument(uri, true);
       }, WEBVIEW_MESSAGE_DEBOUNCE_MS)
     );
   }

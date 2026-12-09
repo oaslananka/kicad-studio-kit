@@ -1132,6 +1132,83 @@ describe.each([
     provider.dispose();
   });
 
+  it('does not deliver a queued automatic refresh after auto-refresh is disabled', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    try {
+      // A delayed watcher notification can enqueue work just before the
+      // configuration changes, while the user still sees the old revision.
+      const next = sourceText.replace('R1', 'R8');
+      (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(next));
+      (provider as any).externalFileChanged(uri);
+      __setConfiguration({ 'kicadstudio.viewer.autoRefresh': false });
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(panel.webview.postMessage).not.toHaveBeenCalled();
+      expect(workspace.fs.readFile).toHaveBeenCalledTimes(1);
+      // The setting must not prevent a deliberate read of the new revision.
+      await panel.fireMessage({ type: 'requestRefresh' });
+      expect(panel.webview.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'refresh',
+          payload: expect.objectContaining({
+            base64: Buffer.from(next).toString('base64')
+          })
+        })
+      );
+    } finally {
+      panel.fireDispose();
+      provider.dispose();
+    }
+  });
+
+  it('does not deliver an in-flight automatic read after auto-refresh is disabled', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    try {
+      const next = Buffer.from(sourceText.replace('R1', 'R8'));
+      let finishRead: ((value: Buffer) => void) | undefined;
+      (workspace.fs.readFile as jest.Mock)
+        .mockResolvedValue(next)
+        .mockImplementationOnce(
+          () =>
+            new Promise<Buffer>((resolve) => {
+              finishRead = resolve;
+            })
+        );
+      (provider as any).externalFileChanged(uri);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(finishRead).toBeDefined();
+      __setConfiguration({ 'kicadstudio.viewer.autoRefresh': false });
+      finishRead!(next);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(panel.webview.postMessage).not.toHaveBeenCalled();
+      await panel.fireMessage({ type: 'requestRefresh' });
+      expect(panel.webview.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'refresh',
+          payload: expect.objectContaining({ base64: next.toString('base64') })
+        })
+      );
+    } finally {
+      panel.fireDispose();
+      provider.dispose();
+    }
+  });
+
   it('explicitly refreshes from disk even with unchanged metadata and auto-refresh disabled (#1071)', async () => {
     const provider = new ContextProvider(
       createExtensionContextMock() as unknown as vscode.ExtensionContext

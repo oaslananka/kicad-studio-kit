@@ -390,7 +390,8 @@ for (const kind of ['pcb', 'sch'] as const) {
       // establish that the extension host has observed the effective value.
       // Move focus out of the interactive KiCanvas iframe first; otherwise
       // its keyboard handling can swallow the workbench shortcut.
-      await entry.click();
+      await entry.click({ timeout: 10000 });
+      console.log('NATIVE_AUTO_REFRESH_SETTINGS_FOCUS ' + kind);
       const editor = session.page.locator('.settings-editor');
       await expect(async () => {
         if (!(await editor.isVisible())) {
@@ -398,6 +399,7 @@ for (const kind of ['pcb', 'sch'] as const) {
         }
         await expect(editor).toBeVisible({ timeout: 4000 });
       }).toPass({ timeout: 30000 });
+      console.log('NATIVE_AUTO_REFRESH_SETTINGS_OPEN ' + kind);
       await session.page.keyboard.type('@id:kicadstudio.viewer.autoRefresh');
       const toggle = editor.getByRole('checkbox', {
         name: 'kicadstudio.viewer.autoRefresh'
@@ -443,9 +445,35 @@ for (const kind of ['pcb', 'sch'] as const) {
       for (let sample = 0; sample < 6; sample += 1) {
         await new Promise((resolve) => setTimeout(resolve, 500));
         const visible = await drawing(afterMarker);
-        expect(visible?.engine).toBe(changed.engine);
-        if (changed.geometry) expect(visible?.geometry).toBe(changed.geometry);
-        else expect(visible?.revision).toBe(true);
+        try {
+          expect(visible?.engine).toBe(changed.engine);
+          if (changed.geometry)
+            expect(visible?.geometry).toBe(changed.geometry);
+          else expect(visible?.revision).toBe(true);
+        } catch (error) {
+          // Differentiate a real source rollback from a transient observation
+          // without retrying or weakening the retention assertion.
+          const originalDrawing = await drawing(beforeMarker);
+          const events =
+            profileFrame && profile
+              ? await profileFrame
+                  .evaluate(
+                    () => (window as ProfileWindow).__studioRefreshPhases ?? []
+                  )
+                  .catch(() => [])
+              : [];
+          console.log(
+            'NATIVE_RETENTION_FAILURE',
+            JSON.stringify({
+              kind,
+              sample,
+              visible,
+              originalDrawing,
+              events
+            })
+          );
+          throw error;
+        }
       }
       console.log('NATIVE_MANUAL_ONLY_PREVIOUS_DRAWING_RETAINED ' + kind);
       const manualWall = Date.now();
