@@ -13,9 +13,6 @@ concurrency:
   group: vsix-build-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  pnpm_config_pm_on_fail: ignore
-
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -29,8 +26,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm --filter kicadstudiokit run build
       - run: corepack pnpm --filter kicadstudiokit run package

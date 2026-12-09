@@ -31,8 +31,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - name: Generate real extension Jest coverage
         run: corepack pnpm --filter kicadstudiokit run test:unit:coverage

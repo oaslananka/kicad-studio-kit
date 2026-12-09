@@ -9,13 +9,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # pnpm 11+ enforces packageManager version match. CI has pnpm 11.5.0 pre-installed
-  # but our package.json specifies 11.6.0. corepack prepare activates 11.6.0 for
-  # outer commands, but nested pnpm calls in scripts (e.g. `pnpm run prepare:media`)
-  # resolve to the system pnpm. This tells pnpm to warn instead of fail.
-  pnpm_config_pm_on_fail: ignore
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -66,8 +59,8 @@ jobs:
           enable-cache: false
           version: 0.11.32
 
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run check:forbidden-refs
       - run: corepack pnpm run check:boundaries
@@ -99,8 +92,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm --filter kicadstudiokit run format:check
       - run: corepack pnpm --filter kicadstudiokit run lint
@@ -230,8 +223,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm --filter kicadstudiokit run check:mutation-policy
       - name: Run blocking mutation baseline
@@ -269,8 +262,8 @@ jobs:
           enable-cache: false
           version: 0.11.32
 
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run check:fixtures
 
@@ -291,8 +284,8 @@ jobs:
           enable-cache: false
           version: 0.11.32
 
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - name: Measure extension performance budgets
         env:
@@ -329,8 +322,8 @@ jobs:
           enable-cache: false
           version: 0.11.32
 
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - name: Run real-pair compatibility tests
         env:
@@ -400,8 +393,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - name: Download Codecov reports
         continue-on-error: true
@@ -465,8 +458,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: corepack prepare pnpm@11.6.0 --activate
+      - run: corepack enable pnpm
+      - run: corepack install
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run check:forbidden-refs
 
