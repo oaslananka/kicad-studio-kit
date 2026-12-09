@@ -10,6 +10,14 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.19](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.18...vscode-extension-v2.7.19) (2026-12-09)
+
+
+### Bug Fixes
+
+* **kicad-studio:** honor workspace exclusions during project discovery ([#1070](https://github.com/oaslananka/kicad-studio-kit/issues/1070)) ([256680e](https://github.com/oaslananka/kicad-studio-kit/commit/256680e54659f7706543d37012c3ed60ffbdcb5b))
+* **kicad-studio:** refresh changed viewer sources by content identity ([#1073](https://github.com/oaslananka/kicad-studio-kit/issues/1073)) ([33b1ce7](https://github.com/oaslananka/kicad-studio-kit/commit/33b1ce720c9aa82540ddf40cd0ad72498083b1ff))
+
 ## [2.7.18](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.17...vscode-extension-v2.7.18) (2026-12-09)
 
 
