@@ -637,16 +637,9 @@ test("December 2026 fixed security dependencies are the only resolved versions",
 });
 
 test("December 2026 upgraded tar and cross-spawn preserve basic consumer APIs", async () => {
-  const pnpmRoot = path.resolve("node_modules/.pnpm");
+  // Fixed paths intentionally exercise exactly the installed security pins.
   const require = createRequire(import.meta.url);
-  const load = (name, version) => {
-    const entries = readdirSync(pnpmRoot);
-    const directory = entries.find((entry) => entry === name + "@" + version);
-    assert.ok(directory, "expected installed " + name + "@" + version);
-    return require(path.join(pnpmRoot, directory, "node_modules", name));
-  };
-
-  const spawn = load("cross-spawn", "7.1.2");
+  const spawn = require("../node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn");
   const result = spawn.sync(
     process.execPath,
     ["-e", "process.stdout.write(process.argv[1])", "studio probe with spaces"],
@@ -655,7 +648,7 @@ test("December 2026 upgraded tar and cross-spawn preserve basic consumer APIs", 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "studio probe with spaces");
 
-  const tar = load("tar", "8.1.6");
+  const tar = require("../node_modules/.pnpm/tar@8.1.6/node_modules/tar");
   const root = mkdtempSync(path.join(os.tmpdir(), "studio-tar-smoke-"));
   try {
     const source = path.join(root, "source");
