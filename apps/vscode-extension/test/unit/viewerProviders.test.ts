@@ -472,6 +472,78 @@ describe.each([
   }
 
   if (_label === 'pcb') {
+    it('serializes composite SVG exports and retains only the latest queued revision', async () => {
+      const complete: Array<(svg: string) => void> = [];
+      const fallback = jest.fn(
+        () => new Promise<string>((resolve) => complete.push(resolve))
+      );
+      const provider = new ContextProvider(
+        createExtensionContextMock() as unknown as vscode.ExtensionContext,
+        fallback
+      );
+      const panel = createPanel();
+      const uri = vscode.Uri.file(tempFile);
+      await provider.resolveCustomEditor(
+        { uri } as vscode.CustomDocument,
+        panel as unknown as vscode.WebviewPanel
+      );
+      const request = (requestId: string) =>
+        panel.fireMessage({
+          type: 'requestSvgFallback',
+          payload: { requestId }
+        });
+      try {
+        const active = request('old');
+        expect(fallback).toHaveBeenCalledTimes(1);
+        await panel.fireMessage({
+          type: 'requestNativeInnerLayer',
+          payload: { requestId: 'concurrent-layer', layer: 'F.Cu' }
+        });
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'nativeInnerLayerUnavailable',
+          payload: { requestId: 'concurrent-layer' }
+        });
+        expect(fallback).toHaveBeenCalledTimes(1);
+        await panel.fireMessage({ type: 'requestRefresh' });
+        await request('middle');
+        await request('latest');
+        expect(fallback).toHaveBeenCalledTimes(1);
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallbackUnavailable',
+          payload: { requestId: 'middle' }
+        });
+        complete[0]!('<svg id="old"/>');
+        await jest.advanceTimersByTimeAsync(0);
+        expect(fallback).toHaveBeenCalledTimes(2);
+        complete[1]!('<svg id="latest"/>');
+        await active;
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallbackUnavailable',
+          payload: { requestId: 'old' }
+        });
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallback',
+          payload: { requestId: 'latest', svg: '<svg id="latest"/>' }
+        });
+        expect(panel.webview.postMessage).not.toHaveBeenCalledWith({
+          type: 'svgFallback',
+          payload: { requestId: 'old', svg: '<svg id="old"/>' }
+        });
+        panel.visible = false;
+        await request('hidden');
+        expect(fallback).toHaveBeenCalledTimes(2);
+        expect(panel.webview.postMessage).toHaveBeenCalledWith({
+          type: 'svgFallbackUnavailable',
+          payload: { requestId: 'hidden' }
+        });
+      } finally {
+        panel.fireDispose();
+        provider.dispose();
+      }
+    });
+  }
+
+  if (_label === 'pcb') {
     it('rejects a full-original native plot when its source changes while KiCad runs', async () => {
       let completePlot: ((svg: string | undefined) => void) | undefined;
       const fallback = jest.fn(
@@ -1058,6 +1130,83 @@ describe.each([
     expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
     expect(workspace.fs.readFile).toHaveBeenCalledTimes(3);
     provider.dispose();
+  });
+
+  it('does not deliver a queued automatic refresh after auto-refresh is disabled', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    try {
+      // A delayed watcher notification can enqueue work just before the
+      // configuration changes, while the user still sees the old revision.
+      const next = sourceText.replace('R1', 'R8');
+      (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(next));
+      (provider as any).externalFileChanged(uri);
+      __setConfiguration({ 'kicadstudio.viewer.autoRefresh': false });
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(panel.webview.postMessage).not.toHaveBeenCalled();
+      expect(workspace.fs.readFile).toHaveBeenCalledTimes(1);
+      // The setting must not prevent a deliberate read of the new revision.
+      await panel.fireMessage({ type: 'requestRefresh' });
+      expect(panel.webview.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'refresh',
+          payload: expect.objectContaining({
+            base64: Buffer.from(next).toString('base64')
+          })
+        })
+      );
+    } finally {
+      panel.fireDispose();
+      provider.dispose();
+    }
+  });
+
+  it('does not deliver an in-flight automatic read after auto-refresh is disabled', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    try {
+      const next = Buffer.from(sourceText.replace('R1', 'R8'));
+      let finishRead: ((value: Buffer) => void) | undefined;
+      (workspace.fs.readFile as jest.Mock)
+        .mockResolvedValue(next)
+        .mockImplementationOnce(
+          () =>
+            new Promise<Buffer>((resolve) => {
+              finishRead = resolve;
+            })
+        );
+      (provider as any).externalFileChanged(uri);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(finishRead).toBeDefined();
+      __setConfiguration({ 'kicadstudio.viewer.autoRefresh': false });
+      finishRead!(next);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(panel.webview.postMessage).not.toHaveBeenCalled();
+      await panel.fireMessage({ type: 'requestRefresh' });
+      expect(panel.webview.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'refresh',
+          payload: expect.objectContaining({ base64: next.toString('base64') })
+        })
+      );
+    } finally {
+      panel.fireDispose();
+      provider.dispose();
+    }
   });
 
   it('explicitly refreshes from disk even with unchanged metadata and auto-refresh disabled (#1071)', async () => {

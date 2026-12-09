@@ -377,6 +377,10 @@ export function createViewerControllerRenderingScript(): string {
 
     async function inspectNativeCopperLayer(layer, button, scope = 'partial') {
       if (!/^(?:F|B|In\d+)\.Cu$/.test(layer) || button.disabled) return;
+      if (pendingSvgRefresh) {
+        setStatus('Preview is updating — retry native layer inspection after the update.');
+        return;
+      }
       const fullOriginal = scope === 'original';
       button.disabled = true;
       button.textContent = 'Rendering KiCad layer...';
@@ -384,6 +388,7 @@ export function createViewerControllerRenderingScript(): string {
         (fullOriginal ? ' full original board' : '') + ' copper plot...');
       const requestId = 'native-inner-' + Date.now() + '-' + Math.random().toString(16).slice(2);
       const sourceRevision = displayedSourceRevision;
+      const generation = viewerGeneration;
       let boardPageCoordinates = false;
       const svg = await new Promise((resolve) => {
         const timeout = window.setTimeout(() => {
@@ -412,7 +417,7 @@ export function createViewerControllerRenderingScript(): string {
         });
       });
       if (!button.isConnected || sourceRevision !== displayedSourceRevision ||
-          partialBusy) return;
+          generation !== viewerGeneration || partialBusy) return;
       button.disabled = false;
       button.textContent = fullOriginal
         ? 'Inspect original layer'
@@ -425,7 +430,7 @@ export function createViewerControllerRenderingScript(): string {
       }
       try {
         showSvgFallback(svg, fullOriginal && boardPageCoordinates
-          ? payload.partialPreview?.viewport : undefined);
+          ? payload.partialPreview?.viewport : undefined, undefined, 'layer');
         if (payload.partialPreview && partialBanner) {
           partialBanner.textContent = fullOriginal
             ? 'FULL ORIGINAL ' + layer + ' — This read-only native KiCad plot shows the original board. ' +

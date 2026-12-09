@@ -32,6 +32,10 @@ export function createViewerControllerSidebarScript(): string {
       if (engineSummaryEl) {
         engineSummaryEl.textContent = nextEngine.reason || nextEngine.label;
       }
+      if (retryInteractiveBtn) {
+        retryInteractiveBtn.hidden = nextEngine.kind !== 'cli-svg-fallback' ||
+          fallbackSvgScope !== 'composite' || Boolean(payload.partialPreview);
+      }
       setControlsForEngine(nextEngine);
     }
 

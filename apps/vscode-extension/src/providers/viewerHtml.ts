@@ -182,6 +182,7 @@ export function createKiCanvasViewerHtml(
       <div class="side-section" id="engine-section">
         <h2>Viewer Engine</h2>
         <div id="engine-summary" class="meta-row">${escapeHtml(initialEngine.reason ?? initialEngine.label)}</div>
+        ${options.fileType === 'board' ? '<button class="btn" id="retry-interactive-btn" type="button" hidden>Retry KiCanvas</button>' : ''}
       </div>
       ${
         options.fileType === 'board'

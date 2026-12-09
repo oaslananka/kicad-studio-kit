@@ -72,6 +72,12 @@ interface CachedFilePayload {
   metadata?: ViewerMetadata | undefined;
 }
 
+interface SvgFallbackRequest {
+  requestId: string;
+  renderRevision: number;
+  changeRevision: number;
+}
+
 interface PanelInfo {
   uri: vscode.Uri;
   pendingRefresh: boolean;
@@ -81,6 +87,8 @@ interface PanelInfo {
   partialBusy?: boolean;
   /** Host-owned revision of the source actually scheduled for this panel. */
   renderRevision: number;
+  /** One active native composite export and at most one queued latest request. */
+  svgFallback?: { next: SvgFallbackRequest | undefined } | undefined;
 }
 
 type ViewerSvgFallbackProvider = (
@@ -504,6 +512,7 @@ export abstract class BaseKiCanvasEditorProvider
             if (
               !sourcePanel ||
               sourcePanel.partialBusy ||
+              sourcePanel.svgFallback ||
               (fullOriginal &&
                 (!sourcePanel.partialPage ||
                   this.hasUnsavedEditor(document.uri.toString())))
@@ -558,6 +567,14 @@ export abstract class BaseKiCanvasEditorProvider
             if (!requestId) {
               return;
             }
+            if (this.fileType === 'board') {
+              await this.requestBoardSvgFallback(
+                webviewPanel,
+                document.uri,
+                requestId
+              );
+              return;
+            }
             // A partial snapshot cannot authorize a full-board CLI export,
             // even when the webview renderer falls back after a paint failure.
             if (this.panelInfo.get(webviewPanel)?.partialPage) {
@@ -607,6 +624,78 @@ export abstract class BaseKiCanvasEditorProvider
         error,
         webviewPanel.webview.cspSource
       );
+    }
+  }
+
+  /**
+   * Board plots can be expensive. Keep one running per panel and coalesce
+   * a burst of saves into the newest queued request. The webview also checks
+   * its generation; this host guard prevents late exports of revoked sources.
+   * An already-running CLI invocation is not claimed to be cancelled.
+   */
+  private async requestBoardSvgFallback(
+    panel: vscode.WebviewPanel,
+    uri: vscode.Uri,
+    requestId: string
+  ): Promise<void> {
+    const info = this.panelInfo.get(panel);
+    if (!info) return;
+    const key = uri.toString();
+    const respond = async (id: string, svg?: string) => {
+      if (this.panelInfo.get(panel) !== info) return;
+      await panel.webview.postMessage({
+        type: svg ? 'svgFallback' : 'svgFallbackUnavailable',
+        payload: { requestId: id, ...(svg ? { svg } : {}) }
+      });
+    };
+    const eligible = () =>
+      this.panelInfo.get(panel) === info &&
+      panel.visible &&
+      !info.partialPage &&
+      !info.partialBusy &&
+      !this.hasUnsavedEditor(key) &&
+      !this.fileCache.get(key)?.disabledReason &&
+      !this.pendingNativeLayer.has(panel);
+    if (!eligible()) {
+      await respond(requestId);
+      return;
+    }
+    const request = {
+      requestId,
+      renderRevision: info.renderRevision,
+      changeRevision: this.changeRevision.get(key) ?? 0
+    };
+    if (info.svgFallback) {
+      const superseded = info.svgFallback.next;
+      info.svgFallback.next = request;
+      if (superseded) await respond(superseded.requestId);
+      return;
+    }
+    const state: NonNullable<PanelInfo['svgFallback']> = { next: request };
+    info.svgFallback = state;
+    try {
+      while (state.next) {
+        const current = state.next;
+        state.next = undefined;
+        const isCurrent = () =>
+          eligible() &&
+          info.renderRevision === current.renderRevision &&
+          (this.changeRevision.get(key) ?? 0) === current.changeRevision;
+        let svg: string | undefined;
+        if (isCurrent()) {
+          try {
+            svg = await this.svgFallbackProvider?.(uri);
+          } catch {
+            // Keep the previous drawing; a CLI failure is not a new plot.
+          }
+        }
+        await respond(
+          current.requestId,
+          isCurrent() && !state.next ? svg : undefined
+        );
+      }
+    } finally {
+      info.svgFallback = undefined;
     }
   }
 
@@ -813,11 +902,36 @@ export abstract class BaseKiCanvasEditorProvider
     }
   }
 
-  protected async refreshDocument(uri: vscode.Uri): Promise<void> {
+  private skipDisabledAutomaticRefresh(
+    key: string,
+    automatic: boolean
+  ): boolean {
+    if (
+      !automatic ||
+      vscode.workspace
+        .getConfiguration()
+        .get<boolean>(SETTINGS.viewerAutoRefresh, true)
+    ) {
+      return false;
+    }
+    // A queued watcher/save event is not an explicit request. Do not let it
+    // deliver a newer drawing after the user switches to manual-only mode.
+    this.pendingExternal.delete(key);
+    this.settleRetries.delete(key);
+    this.deliveryRetries.delete(key);
+    return true;
+  }
+
+  protected async refreshDocument(
+    uri: vscode.Uri,
+    scheduled = false
+  ): Promise<void> {
     const key = uri.toString();
     if (!this.hasVisiblePanel(key) || this.refreshing.has(key)) return;
     const manual = this.pendingManual.has(key);
     const external = this.pendingExternal.has(key);
+    const automatic = !manual && (scheduled || external);
+    if (this.skipDisabledAutomaticRefresh(key, automatic)) return;
     if ((external || manual) && this.hasUnsavedEditor(key)) {
       // Preserve unsaved editor contents; the save hook retries the update.
       return;
@@ -831,12 +945,14 @@ export abstract class BaseKiCanvasEditorProvider
         if (manual) this.pendingManual.add(key);
         return;
       }
+      if (this.skipDisabledAutomaticRefresh(key, automatic)) return;
       const result = await this.readRefreshPayload(
         uri,
         key,
         external || manual,
         revision
       );
+      if (this.skipDisabledAutomaticRefresh(key, automatic)) return;
       if (!result) {
         if (manual && this.panels.has(key)) this.pendingManual.add(key);
         return;
@@ -908,7 +1024,7 @@ export abstract class BaseKiCanvasEditorProvider
       key,
       setTimeout(() => {
         this.refreshDebounce.delete(key);
-        void this.refreshDocument(uri);
+        void this.refreshDocument(uri, true);
       }, WEBVIEW_MESSAGE_DEBOUNCE_MS)
     );
   }

@@ -86,6 +86,21 @@ to inspect a fresh bounded source; a partial snapshot is not the full design.
 Refresh targets the **embedded KiCanvas preview**, not the KiCad editors.
 Rendering is not incremental; large boards may take longer to redraw.
 
+When the visible PCB is already using a full native CLI SVG composite plot,
+a saved-source refresh can update that plot directly, without restarting
+KiCanvas. The previous drawing and camera remain visible until the new SVG
+is validated. This bounded path applies to at most 8 MiB of base64 source
+(approximately 6 MiB of raw source) and 4 MiB of SVG string code units per
+plot; it does not change the interactive-file size limit or the existing
+interactive retained-frame limit. Native single-layer plots and partial
+previews do not enter this path. An unavailable, oversized or invalid new
+plot leaves the prior drawing explicitly marked stale. **Reload Viewer**
+requests a fresh source read; **Panel → Viewer Engine → Retry KiCanvas**
+requests a fresh read and deliberately retries the interactive renderer.
+Board SVG requests are serialized per panel with only the latest queued
+request retained. An already-running CLI export can finish, but a superseded
+result cannot replace the newer source.
+
 File events vary across remote workspaces, symlinks and network drives.
 Focus-time metadata checks and manual refresh provide fallbacks. A delivered
 file notification checks bounded interactive content as well as metadata. If

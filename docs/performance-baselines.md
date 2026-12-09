@@ -79,6 +79,34 @@ outlier from a repeatable shift. The budget report stores the measured value,
 baseline, statistic, warning limit, failure limit, and pass/warn/fail status for
 each measured metric.
 
+## Native viewer refresh profiling
+
+The existing CI viewer render/reload budget producer measures HTML generation,
+not the actual WebGL/CLI-rendered desktop surface. For an opt-in native
+measurement using the installed official KiCad demo and a built extension, run
+the existing native viewer refresh test with
+`KICADSTUDIO_NATIVE_REFRESH_PROFILE=1` and the platform's local acceptance
+flag. For example on a Linux host with an installed VS Code:
+
+```bash
+KICADSTUDIO_LOCAL_LINUX_ACCEPTANCE=1 \
+KICADSTUDIO_NATIVE_REFRESH_PROFILE=1 \
+KICADSTUDIO_TEST_VSCODE_EXECUTABLE=/usr/share/code/code \
+  corepack pnpm --filter kicadstudiokit exec playwright test \
+  --config playwright.config.ts nativeViewerRefresh.local.test.ts --repeat-each=3
+```
+
+Build the extension first; use an isolated test display (such as Xvfb) where
+needed. The test records the actual engine, geometry/revision checks, message
+arrival and status milestones, two subsequent animation frames and separate
+screenshots in Playwright's output directory. The two-rAF endpoint is a paint
+opportunity, not a hardware GPU timestamp; screenshot acquisition and the
+test's polling delay are separate from that endpoint. Compare the same
+fixture, host, engine, source change and profiling mode, report sample count,
+median and spread, and retain failed observations. Do not use these local
+measurements to change the CI HTML-generation budget or claim cross-engine
+pixel parity.
+
 ## CI Evidence
 
 `.github/workflows/ci.yml` runs the `performance-budgets` job on every pull
