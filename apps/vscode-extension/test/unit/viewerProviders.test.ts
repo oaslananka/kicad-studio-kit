@@ -1029,6 +1029,479 @@ describe.each([
     provider.dispose();
   });
 
+  it('delivers changed bytes even when the size and mtime are identical (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    const next = sourceText.replace('R1', 'R9');
+    expect(Buffer.byteLength(next)).toBe(Buffer.byteLength(sourceText));
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(next));
+    (provider as any).externalFileChanged(uri);
+    await jest.advanceTimersByTimeAsync(800);
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(next).toString('base64')
+        })
+      })
+    );
+    expect(workspace.fs.readFile).toHaveBeenCalledTimes(2);
+    (provider as any).externalFileChanged(uri);
+    await jest.advanceTimersByTimeAsync(800);
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+    expect(workspace.fs.readFile).toHaveBeenCalledTimes(3);
+    provider.dispose();
+  });
+
+  it('explicitly refreshes from disk even with unchanged metadata and auto-refresh disabled (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    __setConfiguration({ 'kicadstudio.viewer.autoRefresh': false });
+    const next = sourceText.replace('R1', 'R8');
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(next));
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(next).toString('base64')
+        })
+      })
+    );
+    expect(workspace.fs.readFile).toHaveBeenCalledTimes(2);
+    provider.dispose();
+  });
+
+  it('rejects incomplete and unsaved sources on explicit reload (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    workspace.textDocuments.push({ uri, isDirty: true });
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage).toHaveBeenCalledWith({
+      type: 'refreshError'
+    });
+    expect(workspace.fs.readFile).toHaveBeenCalledTimes(1);
+    workspace.textDocuments.length = 0;
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(
+      Buffer.from(sourceText.slice(0, -1))
+    );
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage.mock.calls.map((c) => c[0].type)).toEqual([
+      'refreshError',
+      'refreshError'
+    ]);
+    provider.dispose();
+  });
+
+  it('queues explicit reload arriving during an older external read (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    const next = sourceText.replace('R1', 'R8');
+    let completeRead: ((value: Buffer) => void) | undefined;
+    (workspace.fs.readFile as jest.Mock)
+      .mockImplementationOnce(
+        () =>
+          new Promise<Buffer>((resolve) => {
+            completeRead = resolve;
+          })
+      )
+      .mockResolvedValue(Buffer.from(next));
+    (provider as any).externalFileChanged(uri);
+    await jest.advanceTimersByTimeAsync(640);
+    expect(completeRead).toBeDefined();
+    await panel.fireMessage({ type: 'requestRefresh' });
+    completeRead?.(Buffer.from(sourceText));
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(next).toString('base64')
+        })
+      })
+    );
+    provider.dispose();
+  });
+
+  it('accepts quoted parentheses, escaped quotes and comments while rejecting extra root expressions (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    const next =
+      sourceText.slice(0, -1) +
+      '\n; ) ignored in comment\n(text "quoted ( ) \\" \\\\ tail"))';
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(next));
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(next).toString('base64')
+        })
+      })
+    );
+    panel.webview.postMessage.mockClear();
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(
+      Buffer.from(sourceText + ' (extra)')
+    );
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage).toHaveBeenCalledWith({
+      type: 'refreshError'
+    });
+    provider.dispose();
+  });
+
+  it('retries a superseded manual read rather than publishing its older source (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    const next = sourceText.replace('R1', 'R8');
+    let completeRead: ((value: Buffer) => void) | undefined;
+    (workspace.fs.readFile as jest.Mock)
+      .mockImplementationOnce(
+        () =>
+          new Promise<Buffer>((resolve) => {
+            completeRead = resolve;
+          })
+      )
+      .mockResolvedValue(Buffer.from(next));
+    const pending = panel.fireMessage({ type: 'requestRefresh' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(completeRead).toBeDefined();
+    await panel.fireMessage({ type: 'requestRefresh' });
+    completeRead?.(Buffer.from(sourceText));
+    await pending;
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(next).toString('base64')
+        })
+      })
+    );
+    provider.dispose();
+  });
+
+  it('reports a manual read failure only to visible sibling panels (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const sibling = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      sibling as unknown as vscode.WebviewPanel
+    );
+    sibling.visible = false;
+    (workspace.fs.readFile as jest.Mock).mockRejectedValue(
+      new Error('Source read failed')
+    );
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage).toHaveBeenCalledWith({
+      type: 'refreshError'
+    });
+    expect(sibling.webview.postMessage).not.toHaveBeenCalled();
+    provider.dispose();
+  });
+
+  it('retains a manual refresh across a bounded unstable external-write retry (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    const next = sourceText.replace('R1', 'R8');
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(next));
+    let stats = 0;
+    (workspace.fs.stat as jest.Mock).mockImplementation(async () => ({
+      size: Buffer.byteLength(next),
+      mtime: ++stats === 1 ? 10 : 11,
+      ctime: 0,
+      type: 1
+    }));
+    (provider as any).externalFileChanged(uri);
+    const pending = panel.fireMessage({ type: 'requestRefresh' });
+    await jest.advanceTimersByTimeAsync(165);
+    await pending;
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(next).toString('base64')
+        })
+      })
+    );
+    provider.dispose();
+  });
+
+  it('never reads the entire oversized source during a same-metadata notification (#1071)', async () => {
+    __setConfiguration({
+      'kicadstudio.viewer.autoRefresh': true,
+      'kicadstudio.viewer.largeFileThresholdBytes': 1024 * 1024
+    });
+    (workspace.fs.stat as jest.Mock).mockResolvedValue({
+      size: 2 * 1024 * 1024,
+      mtime: 0,
+      ctime: 0,
+      type: 1
+    });
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    try {
+      (provider as any).externalFileChanged(uri);
+      const pending = (provider as any).refreshDocument(uri);
+      await jest.advanceTimersByTimeAsync(165);
+      await pending;
+      expect(workspace.fs.readFile).not.toHaveBeenCalled();
+      expect(panel.webview.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'refresh',
+          payload: expect.objectContaining({
+            base64: '',
+            disabledReason: expect.stringContaining(
+              'Interactive render is disabled'
+            )
+          })
+        })
+      );
+    } finally {
+      provider.dispose();
+    }
+  });
+
+  it('discards a pending manual source read when its last panel closes (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    let completeRead: ((value: Buffer) => void) | undefined;
+    (workspace.fs.readFile as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<Buffer>((resolve) => {
+          completeRead = resolve;
+        })
+    );
+    const pending = panel.fireMessage({ type: 'requestRefresh' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(completeRead).toBeDefined();
+    panel.fireDispose();
+    completeRead?.(Buffer.from(sourceText));
+    await pending;
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    provider.dispose();
+  });
+
+  it('keeps the bounded inline progress read for a large but supported source (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    const large = sourceText.slice(0, -1) + ' '.repeat(1024 * 1024) + ')';
+    (workspace.fs.stat as jest.Mock).mockResolvedValue({
+      size: Buffer.byteLength(large),
+      mtime: 0,
+      ctime: 0,
+      type: 1
+    });
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(large));
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    expect(window.withProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('Loading') }),
+      expect.any(Function)
+    );
+    const next = large.replace('R1', 'R8');
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(next));
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(next).toString('base64')
+        })
+      })
+    );
+    provider.dispose();
+  });
+
+  it('records an internal refresh read failure without sending invalid content (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    (provider as any).invalidateFileCache(uri);
+    (workspace.fs.readFile as jest.Mock).mockRejectedValue(
+      new Error('Source disappeared')
+    );
+    await expect((provider as any).refreshDocument(uri)).rejects.toThrow(
+      'Source disappeared'
+    );
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    provider.dispose();
+  });
+
+  it('cancels queued external refresh when its last panel closes (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    (provider as any).externalFileChanged(uri);
+    panel.fireDispose();
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(workspace.fs.readFile).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    provider.dispose();
+  });
+
+  it('does not send a late manual read error to a closed viewer (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    let failRead: ((reason: Error) => void) | undefined;
+    (workspace.fs.readFile as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<Buffer>((_resolve, reject) => {
+          failRead = reject;
+        })
+    );
+    const pending = panel.fireMessage({ type: 'requestRefresh' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(failRead).toBeDefined();
+    panel.fireDispose();
+    failRead?.(new Error('Source disappeared'));
+    await pending;
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    provider.dispose();
+  });
+
+  it('delivers the newest source after another save arrives during message delivery (#1071)', async () => {
+    const provider = new ContextProvider(
+      createExtensionContextMock() as unknown as vscode.ExtensionContext
+    );
+    const panel = createPanel();
+    const uri = vscode.Uri.file(tempFile);
+    await provider.resolveCustomEditor(
+      { uri } as vscode.CustomDocument,
+      panel as unknown as vscode.WebviewPanel
+    );
+    const first = sourceText.replace('R1', 'R8');
+    const latest = sourceText.replace('R1', 'R9');
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(first));
+    let finishDelivery: ((value: boolean) => void) | undefined;
+    panel.webview.postMessage.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishDelivery = resolve;
+        })
+    );
+    const pending = panel.fireMessage({ type: 'requestRefresh' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(finishDelivery).toBeDefined();
+    (workspace.fs.readFile as jest.Mock).mockResolvedValue(Buffer.from(latest));
+    (provider as any).externalFileChanged(uri);
+    finishDelivery?.(true);
+    await pending;
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(2);
+    expect(panel.webview.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'refresh',
+        payload: expect.objectContaining({
+          base64: Buffer.from(latest).toString('base64')
+        })
+      })
+    );
+    provider.dispose();
+  });
+
   it('coalesces a burst of external updates to one redraw and ignores unchanged events (#849)', async () => {
     let changed: ((uri: vscode.Uri) => void) | undefined;
     const watcher = {
@@ -1051,7 +1524,7 @@ describe.each([
       panel as unknown as vscode.WebviewPanel
     );
 
-    const next = `${sourceText} (updated)`;
+    const next = sourceText.slice(0, -1) + ' (updated))';
     (workspace.fs.stat as jest.Mock).mockResolvedValue({
       size: Buffer.byteLength(next),
       mtime: 42,
@@ -1067,7 +1540,7 @@ describe.each([
     changed?.(uri);
     await jest.advanceTimersByTimeAsync(760);
     expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
-    expect(workspace.fs.readFile).toHaveBeenCalledTimes(2);
+    expect(workspace.fs.readFile).toHaveBeenCalledTimes(3);
     provider.dispose();
   });
 
@@ -1575,7 +2048,7 @@ describe.each([
       { uri } as vscode.CustomDocument,
       panel as unknown as vscode.WebviewPanel
     );
-    const changed = sourceText + ' (comment "new")';
+    const changed = sourceText.slice(0, -1) + ' (comment "new"))';
     (workspace.fs.stat as jest.Mock).mockResolvedValue({
       size: Buffer.byteLength(changed),
       mtime: 0,
@@ -1914,10 +2387,11 @@ describe.each([
     (workspace.fs.readFile as jest.Mock).mockRejectedValueOnce(
       new Error('Source read failed')
     );
-    await expect(panel.fireMessage({ type: 'requestRefresh' })).rejects.toThrow(
-      'Source read failed'
-    );
-    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+    await panel.fireMessage({ type: 'requestRefresh' });
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage).toHaveBeenCalledWith({
+      type: 'refreshError'
+    });
     provider.dispose();
   });
   it('refreshes via postMessage without replacing HTML', async () => {

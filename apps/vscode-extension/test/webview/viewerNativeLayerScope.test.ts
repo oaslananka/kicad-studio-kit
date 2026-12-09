@@ -205,6 +205,16 @@ test('focuses the authentic original copper plot on its selected source region',
   await expect(page.locator('#partial-preview-banner')).toContainText(
     'PARTIAL PREVIEW'
   );
+  // Returning to the loaded bounded snapshot must not request an
+  // unbounded reread or clear the host-owned partial page.
+  expect(
+    await page.evaluate(() =>
+      (
+        (window as Window & { __vscodeMessages?: Array<{ type?: string }> })
+          .__vscodeMessages ?? []
+      ).some((message) => message.type === 'requestRefresh')
+    )
+  ).toBe(false);
   const originalAgain = page.getByRole('button', {
     name: 'Inspect original layer'
   });

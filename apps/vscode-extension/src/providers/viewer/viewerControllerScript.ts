@@ -178,9 +178,9 @@ export function createViewerControllerScript(): string {
       return typeof translate === 'function' ? translate(message) : message;
     }
 
-    document.getElementById('reload-btn').addEventListener('click', () => initViewer());
+    document.getElementById('reload-btn').addEventListener('click', reloadViewer);
     document.getElementById('open-kicad-btn').addEventListener('click', openInKiCad);
-    document.getElementById('error-reload-btn').addEventListener('click', () => initViewer());
+    document.getElementById('error-reload-btn').addEventListener('click', requestSourceRefresh);
     document.getElementById('error-open-btn').addEventListener('click', openInKiCad);
     exportPngBtn.addEventListener('click', () => {
       closeExportMenu();
@@ -349,6 +349,20 @@ export function createViewerControllerScript(): string {
       });
     }
 
+    function reloadViewer() {
+      // Returning from a native layer plot to its already loaded bounded
+      // preview is a view change, not a new read of the oversized source.
+      if (payload.partialPreview && fallbackSvgWrapper?.isConnected) {
+        void initViewer();
+        return;
+      }
+      requestSourceRefresh();
+    }
+
+    function requestSourceRefresh() {
+      vscode.postMessage({ type: 'requestRefresh' });
+    }
+
     window.addEventListener('message', (event) => {
       const msg = event.data || {};
       if (msg.type === 'load' || msg.type === 'refresh') {
@@ -382,6 +396,9 @@ export function createViewerControllerScript(): string {
           updateThemeToggle();
         }
         void initViewer(msg.type === 'refresh');
+      }
+      if (msg.type === 'refreshError') {
+        setStatus('Update failed — previous preview may be stale.');
       }
       if (msg.type === 'sheetOpenResult') {
         if (payload.fileType === 'schematic') {

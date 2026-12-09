@@ -14,7 +14,10 @@ connection or additional background service is needed.
 - Repeated notifications for the same open file are coalesced for 500 ms.
   The extension compares file size and modification time twice, 120 ms
   apart, before loading the new content. An unstable write receives at most
-  two additional settle retries without a new event; unchanged files do not redraw.
+  two additional settle retries without a new event. After a notification,
+  interactive files are reread even if metadata matches; identical metadata
+  and content digest skip a redundant redraw. Oversized files keep bounded
+  metadata reads rather than hashing the entire source.
 - A hidden viewer is not redrawn in the background. It refreshes when shown.
   On focus the extension also compares file metadata, which helps recover
   from missed file notifications on some remote or network drives.
@@ -73,15 +76,20 @@ panel.
 
 The existing setting `kicadstudio.viewer.autoRefresh` (default: `true`)
 controls automatic save-based and external-change refresh. Disable it to
-use manual refresh only. In an embedded viewer, press **R** to request a
-manual refresh.
+use manual refresh only. In an embedded viewer, press **R** or select
+**Reload Viewer** to request a fresh read of the saved source.
+When returning from a native layer plot to a large PCB's already loaded,
+explicitly incomplete partial preview, the toolbar returns to that bounded
+snapshot instead of rereading the oversized source. Start a new preview region
+to inspect a fresh bounded source; a partial snapshot is not the full design.
 
 Refresh targets the **embedded KiCanvas preview**, not the KiCad editors.
 Rendering is not incremental; large boards may take longer to redraw.
 
 File events vary across remote workspaces, symlinks and network drives.
-Focus-time metadata checks and manual refresh provide fallbacks. Detection uses
-file size and modification time, not a continuous content hash; manual refresh
-may be needed if an external writer preserves both values.
+Focus-time metadata checks and manual refresh provide fallbacks. A delivered
+file notification checks bounded interactive content as well as metadata. If
+the filesystem suppresses a notification and both metadata values are preserved,
+manual refresh can still be necessary. There is no continuous content hashing.
 
 The implementation is event-driven and has no MCP protocol changes.

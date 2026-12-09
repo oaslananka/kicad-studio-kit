@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
@@ -67,6 +68,7 @@ interface CachedFilePayload {
   disabledReason: string;
   mtimeMs: number;
   size: number;
+  contentDigest: string | undefined;
   metadata?: ViewerMetadata | undefined;
 }
 
@@ -111,11 +113,11 @@ export abstract class BaseKiCanvasEditorProvider
   private readonly disposables: vscode.Disposable[] = [];
   private readonly refreshDebounce = new Map<string, NodeJS.Timeout>();
   private readonly fileCache = new Map<string, CachedFilePayload>();
-  // Last successfully displayed metadata survives the hidden-viewer payload
-  // cache release. File-cache eviction alone must never force a re-render.
+  // Last source delivered to visible panels, not a render-completion
+  // acknowledgement. Its digest survives hidden-viewer payload eviction.
   private readonly lastRendered = new Map<
     string,
-    { mtimeMs: number; size: number }
+    Pick<CachedFilePayload, 'mtimeMs' | 'size' | 'contentDigest'>
   >();
   // Exact non-recursive watchers live only while a matching editor is open.
   private readonly fileWatchers = new Map<
@@ -123,6 +125,7 @@ export abstract class BaseKiCanvasEditorProvider
     { watcher: vscode.FileSystemWatcher; listeners: vscode.Disposable[] }
   >();
   private readonly pendingExternal = new Set<string>();
+  private readonly pendingManual = new Set<string>();
   private readonly settleRetries = new Map<string, number>();
   private readonly deliveryRetries = new Map<string, number>();
   private readonly changeRevision = new Map<string, number>();
@@ -388,7 +391,16 @@ export abstract class BaseKiCanvasEditorProvider
             );
           }
           if (message.type === 'requestRefresh') {
-            this.invalidateFileCache(document.uri);
+            const key = document.uri.toString();
+            if (this.hasUnsavedEditor(key)) {
+              await webviewPanel.webview.postMessage({ type: 'refreshError' });
+              return;
+            }
+            this.pendingManual.add(key);
+            this.changeRevision.set(
+              key,
+              (this.changeRevision.get(key) ?? 0) + 1
+            );
             await this.refreshDocument(document.uri);
           }
           if (message.type === 'viewerState') {
@@ -697,12 +709,8 @@ export abstract class BaseKiCanvasEditorProvider
       return false;
     }
     this.settleRetries.delete(key);
-    const rendered = this.lastRendered.get(key);
-    const stat = await vscode.workspace.fs.stat(uri);
-    if (rendered?.mtimeMs === stat.mtime && rendered.size === stat.size) {
-      this.pendingExternal.delete(key);
-      return false;
-    }
+    // Metadata establishes stability, not identity. A real change event
+    // can refer to new bytes with the same size and timestamp.
     return true;
   }
 
@@ -714,6 +722,7 @@ export abstract class BaseKiCanvasEditorProvider
   ): Promise<
     { payload: ViewerPayload; fetched: CachedFilePayload } | undefined
   > {
+    if (external) this.invalidateFileCache(uri);
     const payload = await this.buildViewerPayload(uri, external);
     const fetched = this.fileCache.get(key);
     const current = await vscode.workspace.fs.stat(uri);
@@ -796,7 +805,8 @@ export abstract class BaseKiCanvasEditorProvider
     this.deliveryRetries.delete(key);
     this.lastRendered.set(key, {
       mtimeMs: result.fetched.mtimeMs,
-      size: result.fetched.size
+      size: result.fetched.size,
+      contentDigest: result.fetched.contentDigest
     });
     if (revision === (this.changeRevision.get(key) ?? 0)) {
       this.pendingExternal.delete(key);
@@ -806,39 +816,86 @@ export abstract class BaseKiCanvasEditorProvider
   protected async refreshDocument(uri: vscode.Uri): Promise<void> {
     const key = uri.toString();
     if (!this.hasVisiblePanel(key) || this.refreshing.has(key)) return;
+    const manual = this.pendingManual.has(key);
     const external = this.pendingExternal.has(key);
-    if (external && this.hasUnsavedEditor(key)) {
+    if ((external || manual) && this.hasUnsavedEditor(key)) {
       // Preserve unsaved editor contents; the save hook retries the update.
       return;
     }
     const revision = this.changeRevision.get(key) ?? 0;
     this.refreshing.add(key);
+    this.pendingManual.delete(key);
     try {
-      if (external && !(await this.prepareExternalRefresh(uri, key))) return;
+      if (manual) this.invalidateFileCache(uri);
+      if (external && !(await this.prepareExternalRefresh(uri, key))) {
+        if (manual) this.pendingManual.add(key);
+        return;
+      }
       const result = await this.readRefreshPayload(
         uri,
         key,
-        external,
+        external || manual,
         revision
       );
-      if (!result) return;
-      await this.publishRefresh(uri, key, result, external, revision);
-    } catch (error) {
-      if (!external) {
-        this.viewerState.recordError(uri, error, {
-          project: this.resolveProject?.(uri)
-        });
-        throw error;
+      if (!result) {
+        if (manual && this.panels.has(key)) this.pendingManual.add(key);
+        return;
       }
-      // Incomplete external writes retain the previous valid image until
-      // the next event or focus; never retry a failing read indefinitely.
-      this.invalidateFileCache(uri);
+      if (external && !manual && this.hasDeliveredSource(key, result.fetched)) {
+        this.pendingExternal.delete(key);
+        return;
+      }
+      await this.publishRefresh(uri, key, result, external || manual, revision);
+    } catch (error) {
+      await this.handleRefreshError(uri, key, error, manual, external);
     } finally {
       this.refreshing.delete(key);
       if (revision !== (this.changeRevision.get(key) ?? 0)) {
         this.scheduleRefresh(uri);
       }
     }
+  }
+
+  private hasDeliveredSource(key: string, fetched: CachedFilePayload): boolean {
+    const delivered = this.lastRendered.get(key);
+    const pendingVisible = [...(this.panels.get(key) ?? [])].some(
+      (panel) => panel.visible && this.panelInfo.get(panel)?.pendingRefresh
+    );
+    return (
+      !pendingVisible &&
+      fetched.contentDigest !== undefined &&
+      delivered?.contentDigest === fetched.contentDigest &&
+      delivered.mtimeMs === fetched.mtimeMs &&
+      delivered.size === fetched.size
+    );
+  }
+
+  private async handleRefreshError(
+    uri: vscode.Uri,
+    key: string,
+    error: unknown,
+    manual: boolean,
+    external: boolean
+  ): Promise<void> {
+    if (manual || !external) {
+      this.viewerState.recordError(uri, error, {
+        project: this.resolveProject?.(uri)
+      });
+    }
+    if (manual) {
+      this.invalidateFileCache(uri);
+      // Deliver sequentially to avoid an unbounded fan-out of webview work.
+      for (const panel of this.panels.get(key) ?? []) {
+        if (panel.visible) {
+          await panel.webview.postMessage({ type: 'refreshError' });
+        }
+      }
+    } else if (!external) {
+      throw error;
+    }
+    // Incomplete external writes retain the previous valid image until
+    // the next event or focus; never retry a failing read indefinitely.
+    this.invalidateFileCache(uri);
   }
 
   private scheduleRefresh(uri: vscode.Uri): void {
@@ -1071,7 +1128,8 @@ export abstract class BaseKiCanvasEditorProvider
     if (cached && !this.lastRendered.has(renderedKey)) {
       this.lastRendered.set(renderedKey, {
         mtimeMs: cached.mtimeMs,
-        size: cached.size
+        size: cached.size,
+        contentDigest: cached.contentDigest
       });
     }
   }
@@ -1086,22 +1144,7 @@ export abstract class BaseKiCanvasEditorProvider
     const mtimeMs = stat.mtime;
     const cached = this.fileCache.get(cacheKey);
     if (isCurrentCacheEntry(cached, mtimeMs, stat.size)) {
-      const restoreState = this.withWorkspaceViewerPreferences(
-        uri,
-        this.viewerState.getState(uri)
-      );
-      return {
-        fileName,
-        base64: cached.base64,
-        disabledReason: cached.disabledReason,
-        theme: this.theme,
-        fallbackBackground: resolveViewerFallbackBackground(
-          this.fileType,
-          this.theme
-        ),
-        ...(cached.metadata ? { metadata: cached.metadata } : {}),
-        ...(restoreState ? { restoreState } : {})
-      };
+      return this.toViewerPayload(uri, fileName, cached);
     }
 
     const largeFileThresholdBytes = Math.max(
@@ -1144,27 +1187,37 @@ export abstract class BaseKiCanvasEditorProvider
         : `Interactive render is disabled for files larger than ${(largeFileThresholdBytes / 1024 / 1024).toFixed(0)} MB. Metadata is still available in the side panel.`,
       mtimeMs,
       size: stat.size,
+      // No whole-file hash for the oversized/metadata-only path.
+      contentDigest: bytes
+        ? createHash('sha256').update(bytes).digest('hex')
+        : undefined,
       metadata: text ? this.buildViewerMetadata(uri, text) : undefined
     };
     this.fileCache.set(cacheKey, nextPayload);
 
+    return this.toViewerPayload(uri, fileName, nextPayload);
+  }
+
+  private toViewerPayload(
+    uri: vscode.Uri,
+    fileName: string,
+    source: CachedFilePayload
+  ): ViewerPayload {
+    const restoreState = this.withWorkspaceViewerPreferences(
+      uri,
+      this.viewerState.getState(uri)
+    );
     return {
       fileName,
-      base64: nextPayload.base64,
-      disabledReason: nextPayload.disabledReason,
+      base64: source.base64,
+      disabledReason: source.disabledReason,
       theme: this.theme,
       fallbackBackground: resolveViewerFallbackBackground(
         this.fileType,
         this.theme
       ),
-      ...(nextPayload.metadata ? { metadata: nextPayload.metadata } : {}),
-      ...(() => {
-        const restoreState = this.withWorkspaceViewerPreferences(
-          uri,
-          this.viewerState.getState(uri)
-        );
-        return restoreState ? { restoreState } : {};
-      })()
+      ...(source.metadata ? { metadata: source.metadata } : {}),
+      ...(restoreState ? { restoreState } : {})
     };
   }
 
@@ -1246,6 +1299,7 @@ export abstract class BaseKiCanvasEditorProvider
         if (refresh) clearTimeout(refresh);
         this.refreshDebounce.delete(key);
         this.pendingExternal.delete(key);
+        this.pendingManual.delete(key);
         this.settleRetries.delete(key);
         this.deliveryRetries.delete(key);
         this.changeRevision.delete(key);
@@ -1304,8 +1358,9 @@ function isCurrentCacheEntry(
 }
 
 /**
- * Fast non-parser guard for intermediate external writes. We avoid parsing a
- * large design on every change and let KiCanvas own full syntax validation.
+ * Bounded structural guard for intermediate writes. Check the root and
+ * parentheses without allocating a second parsed design; KiCanvas owns full
+ * syntax validation.
  */
 function isCompleteKiCadFile(
   source: string,
@@ -1313,7 +1368,40 @@ function isCompleteKiCadFile(
 ): boolean {
   const header = fileType === 'board' ? '(kicad_pcb' : '(kicad_sch';
   const trimmed = source.trim();
-  return trimmed.startsWith(header) && trimmed.endsWith(')');
+  if (!trimmed.startsWith(header) || !trimmed.endsWith(')')) return false;
+  return hasSingleRoot(trimmed);
+}
+
+function hasSingleRoot(source: string): boolean {
+  let depth = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const ch = source[index];
+    if (ch === ';') {
+      index = source.indexOf('\n', index);
+      if (index < 0) return false;
+    } else if (ch === '"') {
+      index = findQuotedEnd(source, index);
+      if (index < 0) return false;
+    } else if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+      // The first root close must be the final non-whitespace character.
+      if (depth === 0) return index === source.length - 1;
+    }
+  }
+  return false;
+}
+
+function findQuotedEnd(source: string, start: number): number {
+  for (let index = start + 1; index < source.length; index += 1) {
+    if (source[index] === '\\') {
+      index += 1;
+    } else if (source[index] === '"') {
+      return index;
+    }
+  }
+  return -1;
 }
 
 const BUILTIN_DEFAULT_BACKGROUNDS = {
