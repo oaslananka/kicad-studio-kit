@@ -61,6 +61,25 @@ export function assessAudit(audit) {
   return mitigated;
 }
 
+// pnpm 11 shortens virtual-store directory names to 60 characters on Windows.
+// Match the exact SHA-256-derived name, never an arbitrary version prefix.
+export function selectPatchedFolder(modules, name, expectedHash) {
+  const full = name + "_patch_hash=" + expectedHash;
+  const shortened =
+    full.slice(0, 27) +
+    "_" +
+    createHash("sha256").update(full).digest("hex").slice(0, 32);
+  const matches = modules.filter(
+    (folder) => folder === full || folder === shortened,
+  );
+  assert.equal(
+    matches.length,
+    1,
+    "Expected exactly one verified patched directory for " + name,
+  );
+  return matches[0];
+}
+
 export function verifyFilesAndLock() {
   const workspace = readYaml("pnpm-workspace.yaml");
   const lock = readYaml("pnpm-lock.yaml");
@@ -97,11 +116,7 @@ export function verifyFilesAndLock() {
         );
       }
     }
-    const folder = `${name}_patch_hash=${expectedHash}`;
-    assert(
-      modules.includes(folder),
-      `Patched ${name} not installed; run a frozen pnpm install`,
-    );
+    const folder = selectPatchedFolder(modules, name, expectedHash);
     const modulePath = path.join(
       ROOT,
       "node_modules",

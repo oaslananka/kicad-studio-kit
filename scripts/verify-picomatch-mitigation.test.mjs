@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   assessAudit,
+  selectPatchedFolder,
   runAudit,
   verifyFilesAndLock,
   verifyRuntime,
@@ -90,6 +91,25 @@ test("security entrypoints use mitigated auditing while preserving a raw registr
     );
     assert.doesNotMatch(script, /(?:corepack )?pnpm audit --audit-level high/u);
   }
+});
+
+test("selects exact pnpm virtual-store patch names on Linux and Windows", () => {
+  const name = "picomatch@2.3.2";
+  const hash =
+    "4e5d1196c6498b3b7a9b1249c3446214ab7a98d35649421b2350663a87871acf";
+  const full = name + "_patch_hash=" + hash;
+  const short = "picomatch@2.3.2_patch_hash=_e0148ec0d053763237234687acdf7b2a";
+  assert.equal(selectPatchedFolder([full], name, hash), full);
+  assert.equal(selectPatchedFolder([short], name, hash), short);
+  assert.throws(
+    () => selectPatchedFolder([short.slice(0, -1) + "b"], name, hash),
+    /exactly one/,
+  );
+  assert.throws(
+    () => selectPatchedFolder([full, short], name, hash),
+    /exactly one/,
+  );
+  assert.throws(() => selectPatchedFolder([name], name, hash), /exactly one/);
 });
 
 test("frozen installation retains both source patches and bounded matching", () => {

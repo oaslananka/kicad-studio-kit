@@ -21,10 +21,10 @@ const ALLOWED_MINIMUM_RELEASE_AGE_EXCLUDES = [
   "fast-uri@3.1.9",
   "serialize-javascript@7.1.3",
   "qs@6.16.1",
-  "glob@14.0.3",
-  "minimatch@11.0.3",
   "path-scurry@3.0.0",
-  "@isaacs/nonrecursive-glob-match@1.0.3",
+  "tar@8.1.6",
+  "glob@14.0.9",
+  "minimatch@11.0.12",
 ];
 const ALLOWED_TRUST_POLICY_EXCLUDES = [
   "@octokit/endpoint@9.0.6",
@@ -42,15 +42,18 @@ const REQUIRED_SECURITY_OVERRIDES = Object.freeze({
   "nanoid@3.3.17": "3.3.19",
   "js-yaml": "4.3.2",
   "@xmldom/xmldom": "0.9.12",
-  tar: "7.5.22",
+  tar: "8.1.6",
+  "cross-spawn": "7.1.2",
+  terser: "5.51.4",
   "fast-uri": "3.1.9",
   "linkify-it": "5.0.2",
   undici: "7.30.1",
   "mocha>serialize-javascript": "7.1.3",
   qs: "6.16.1",
-  glob: "14.0.3",
-  "minimatch@9.0.9": "11.0.3",
-  "minimatch@10.2.6": "11.0.3",
+  glob: "14.0.9",
+  "minimatch@9.0.9": "11.0.12",
+  "minimatch@10.2.6": "11.0.12",
+  "glob>minimatch": "11.0.12",
   "@azure/msal-node": "7.1.0",
   zod: "4.6.7",
   "@vitest/mocker": "4.1.12",
@@ -270,11 +273,7 @@ function validateWorkspacePackageManagers(
       errors.push(`Workspace package missing package.json: ${pkgPath}`);
       continue;
     }
-    const pkgJson = readJson(
-      repoRoot,
-      pkgPath + "/package.json",
-      errors,
-    );
+    const pkgJson = readJson(repoRoot, pkgPath + "/package.json", errors);
     if (!pkgJson) continue;
     if (pkgJson.packageManager !== expectedPackageManager) {
       errors.push(

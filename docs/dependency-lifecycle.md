@@ -98,6 +98,21 @@ Compatibility-sensitive updates must also run the relevant contract or fixture t
 
 ## Security updates
 
+### December 2026 dependency security recovery
+
+The December 9 security recovery pins cross-spawn 7.1.2, tar 8.1.6, glob
+14.0.9, minimatch 11.0.12, and terser 5.51.4. In addition to registry
+audit results, upstream advisories published December 7?9 require the newer
+exact tar, glob and minimatch versions (GHSA-qxp6-2fh7-hvwj,
+GHSA-2h56-6pjq-xv8m, GHSA-c2rc-mfgr-7g6v, GHSA-49wm-jrhm-7jr8).
+These three versions have explicit, version-scoped release-age exceptions;
+revisit each exception after its seven-day maturity period. The general age
+policy, provenance/trust policy, build allowlist and audit gate remain enabled.
+Tar v8 requires Node 22 or later (the repository targets Node 24); its
+Go Task CLI consumer must pass install and archive API compatibility checks.
+Do not infer production exposure or advisory closure from the workspace audit
+alone. Verify the shipped artifact and GitHub alerts independently after merge.
+
 ### deepmerge advisory: Jest-only non-affected version
 
 On 2026-11-04, Dependabot alert #169 and Scorecard code scanning alert #21
