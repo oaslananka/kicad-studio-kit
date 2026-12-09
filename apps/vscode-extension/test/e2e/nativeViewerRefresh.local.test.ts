@@ -222,7 +222,12 @@ for (const kind of ['pcb', 'sch'] as const) {
       await entry.dblclick();
       await expect(session.page.locator('.tab.active')).toContainText(file);
       let current: Frame | undefined;
-      type Drawing = { engine: string; geometry: string; revision: boolean };
+      type Drawing = {
+        engine: string;
+        geometry: string;
+        revision: boolean;
+        sourceLength?: number;
+      };
       const drawing = async (marker: string): Promise<Drawing | undefined> => {
         for (const candidate of session.page.frames()) {
           try {
@@ -239,16 +244,28 @@ for (const kind of ['pcb', 'sch'] as const) {
                 .locator('#viewer-engine-badge')
                 .textContent({ timeout: 1000 })) ?? '';
             if (status === 'Interactive renderer loaded: ' + file) {
-              const content = await candidate
-                .locator('#viewer-mount kicanvas-source')
-                .first()
-                .textContent({ timeout: 1000 })
-                .catch(() => '');
+              // Keep the multi-megabyte source inside the browser. A failed
+              // transport/read is not evidence that either revision is loaded.
+              const source = await candidate.evaluate((expected) => {
+                const status =
+                  document.getElementById('viewer-status')?.textContent;
+                const element = document.querySelector(
+                  '#viewer-mount kicanvas-source'
+                );
+                const content = element?.textContent;
+                return {
+                  status,
+                  sourceLength: content?.length ?? 0,
+                  revision: content?.includes(expected) ?? false
+                };
+              }, marker);
+              if (source.status !== status) continue;
               current = candidate;
               return {
                 engine,
                 geometry: '',
-                revision: content?.includes(marker) ?? false
+                sourceLength: source.sourceLength,
+                revision: source.revision
               };
             }
             if (status === 'CLI SVG fallback loaded: ' + file) {
@@ -390,7 +407,13 @@ for (const kind of ['pcb', 'sch'] as const) {
       // establish that the extension host has observed the effective value.
       // Move focus out of the interactive KiCanvas iframe first; otherwise
       // its keyboard handling can swallow the workbench shortcut.
-      await entry.click({ timeout: 10000 });
+      // Focus the workbench, not the explorer item: a file-path hover
+      // tooltip can intercept pointer events on that item on Windows.
+      await session.page.mouse.move(0, 0);
+      await session.page.locator('.part.titlebar').click({
+        position: { x: 180, y: 10 },
+        timeout: 10000
+      });
       console.log('NATIVE_AUTO_REFRESH_SETTINGS_FOCUS ' + kind);
       const editor = session.page.locator('.settings-editor');
       await expect(async () => {
