@@ -5,29 +5,6 @@ const { createHash } = require('node:crypto');
 const studioChamferContour = require('./kicanvas-chamfer');
 const path = require('node:path');
 
-const root = path.resolve(__dirname, '..');
-const outputDir = path.join(root, 'media', 'kicanvas');
-const outputFile = path.join(outputDir, 'kicanvas.js');
-const noticeFile = path.join(outputDir, 'NOTICE.txt');
-const minimumBundleBytes = 50 * 1024;
-
-fs.mkdirSync(outputDir, { recursive: true });
-
-if (!fs.existsSync(outputFile)) {
-  throw new Error(
-    'Missing committed KiCanvas bundle at media/kicanvas/kicanvas.js.'
-  );
-}
-
-const stat = fs.statSync(outputFile);
-if (stat.size < minimumBundleBytes) {
-  throw new Error(`KiCanvas bundle is unexpectedly small: ${stat.size} bytes.`);
-}
-
-if (!fs.existsSync(noticeFile)) {
-  throw new Error('Missing KiCanvas NOTICE file.');
-}
-
 // The original committed artifact predates a recorded upstream revision.
 // Verify its exact bytes and one unique painter hook instead of guessing
 // a source revision or silently patching a different upstream bundle.
@@ -42,7 +19,7 @@ const patchedHook =
 
 function replaceOnce(source, oldText, newText) {
   const index = source.indexOf(oldText);
-  if (index < 0 || source.indexOf(oldText, index + oldText.length) >= 0) {
+  if (index < 0 || source.includes(oldText, index + oldText.length)) {
     throw new Error(
       'Unexpected KiCanvas painter hook; review the vendor patch.'
     );
@@ -52,25 +29,62 @@ function replaceOnce(source, oldText, newText) {
   );
 }
 
-const current = fs.readFileSync(outputFile, 'utf8');
-let base = current;
-if (current.startsWith(start)) {
-  const boundary = current.indexOf(end, start.length);
-  if (boundary < 0) throw new Error('Incomplete KiCanvas chamfer patch.');
-  base = replaceOnce(current.slice(boundary + end.length), patchedHook, hook);
+function prepareBundle(root, apply = false) {
+  const outputDir = path.join(root, 'media', 'kicanvas');
+  const outputFile = path.join(outputDir, 'kicanvas.js');
+  const noticeFile = path.join(outputDir, 'NOTICE.txt');
+  const minimumBundleBytes = 50 * 1024;
+
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  if (!fs.existsSync(outputFile)) {
+    throw new Error(
+      'Missing committed KiCanvas bundle at media/kicanvas/kicanvas.js.'
+    );
+  }
+
+  const stat = fs.statSync(outputFile);
+  if (stat.size < minimumBundleBytes) {
+    throw new Error(
+      `KiCanvas bundle is unexpectedly small: ${stat.size} bytes.`
+    );
+  }
+
+  if (!fs.existsSync(noticeFile)) {
+    throw new Error('Missing KiCanvas NOTICE file.');
+  }
+
+  const current = fs.readFileSync(outputFile, 'utf8');
+  let base = current;
+  if (current.startsWith(start)) {
+    const boundary = current.indexOf(end, start.length);
+    if (boundary < 0) throw new Error('Incomplete KiCanvas chamfer patch.');
+    base = replaceOnce(current.slice(boundary + end.length), patchedHook, hook);
+  }
+  if (createHash('sha256').update(base).digest('hex') !== baseSha256) {
+    throw new Error(
+      'Unexpected KiCanvas base digest; review the vendor patch.'
+    );
+  }
+  const expected =
+    start +
+    studioChamferContour.toString() +
+    end +
+    replaceOnce(base, hook, patchedHook);
+  if (apply) {
+    fs.writeFileSync(outputFile, expected);
+  } else if (current !== expected) {
+    throw new Error(
+      'KiCanvas chamfer patch is stale; run bundle-kicanvas.js --apply and review the diff.'
+    );
+  }
 }
-if (createHash('sha256').update(base).digest('hex') !== baseSha256) {
-  throw new Error('Unexpected KiCanvas base digest; review the vendor patch.');
-}
-const expected =
-  start +
-  studioChamferContour.toString() +
-  end +
-  replaceOnce(base, hook, patchedHook);
-if (process.argv.includes('--apply')) {
-  fs.writeFileSync(outputFile, expected);
-} else if (current !== expected) {
-  throw new Error(
-    'KiCanvas chamfer patch is stale; run bundle-kicanvas.js --apply and review the diff.'
+
+module.exports = { prepareBundle };
+
+if (require.main === module) {
+  prepareBundle(
+    path.resolve(__dirname, '..'),
+    process.argv.includes('--apply')
   );
 }
