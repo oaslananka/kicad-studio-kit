@@ -2,7 +2,7 @@
   "name": "kicadstudiokit",
   "displayName": "%kicadstudio.displayName%",
   "description": "%kicadstudio.description%",
-  "version": "2.7.22",
+  "version": "2.7.23",
   "publisher": "oaslananka",
   "engines": {
     "vscode": "^1.101.0",
