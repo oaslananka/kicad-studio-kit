@@ -126,9 +126,25 @@ test('bundle verifier rejects drift, and reapplication is deterministic', (conte
     'function staleContour(pad)'
   );
   assert.notEqual(current, original);
-  reject(/chamfer patch is stale/u);
+  reject(/vendor patch is stale/u);
   prepareBundle(true);
   assert.equal(current, original);
+  // An older chamfer-only bundle is a valid migration input, but is stale
+  // until the endpoint correction has also been applied.
+  current = original.replace(
+    'let n=new d(this.center.x+Math.cos(r)*this.radius,this.center.y+Math.sin(r)*this.radius);return n.equals(e[e.length-1])||e.push(n),this.direction==="counter-clockwise"&&e.reverse(),e',
+    'let i;this.direction==="counter-clockwise"?(e.reverse(),i=t):i=r;let n=new d(this.center.x+Math.cos(i)*this.radius,this.center.y+Math.sin(i)*this.radius);return n.equals(e[e.length-1])||e.push(n),e'
+  );
+  assert.notEqual(current, original);
+  reject(/vendor patch is stale/u);
+  prepareBundle(true);
+  assert.equal(current, original);
+  current = original.replace(
+    'let n=new d(this.center.x+Math.cos(r)*this.radius,this.center.y+Math.sin(r)*this.radius);return n.equals(e[e.length-1])||e.push(n),this.direction==="counter-clockwise"&&e.reverse(),e',
+    'broken-arc-hook'
+  );
+  reject(/Unexpected KiCanvas base digest/u, true);
+  current = original;
   const marker = 'case"roundrect":case"trapezoid":{if(r.shape==="roundrect")';
   assert.ok(original.includes(marker));
   current = original.replace(marker, 'broken-painter-hook');

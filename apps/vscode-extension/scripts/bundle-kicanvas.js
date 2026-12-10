@@ -17,6 +17,12 @@ const hook =
 const patchedHook =
   'case"roundrect":case"trapezoid":{if(r.shape==="roundrect"){const contour=studioChamferContour(r);if(contour){this.gfx.polygon(new J(contour.map(([x,y])=>new d(x,y)),i));break}}let _=Math.min(r.size.x,r.size.y)*(r.roundrect_rratio??0)';
 
+// Complete the increasing-angle polyline before reversing it (#1090).
+const arcHook =
+  'let i;this.direction==="counter-clockwise"?(e.reverse(),i=t):i=r;let n=new d(this.center.x+Math.cos(i)*this.radius,this.center.y+Math.sin(i)*this.radius);return n.equals(e[e.length-1])||e.push(n),e';
+const patchedArcHook =
+  'let n=new d(this.center.x+Math.cos(r)*this.radius,this.center.y+Math.sin(r)*this.radius);return n.equals(e[e.length-1])||e.push(n),this.direction==="counter-clockwise"&&e.reverse(),e';
+
 function replaceOnce(source, oldText, newText) {
   const index = source.indexOf(oldText);
   if (index < 0 || source.includes(oldText, index + oldText.length)) {
@@ -56,6 +62,9 @@ function prepareBundle(apply = false) {
     if (boundary < 0) throw new Error('Incomplete KiCanvas chamfer patch.');
     base = replaceOnce(current.slice(boundary + end.length), patchedHook, hook);
   }
+  if (base.includes(patchedArcHook)) {
+    base = replaceOnce(base, patchedArcHook, arcHook);
+  }
   if (createHash('sha256').update(base).digest('hex') !== baseSha256) {
     throw new Error(
       'Unexpected KiCanvas base digest; review the vendor patch.'
@@ -65,12 +74,12 @@ function prepareBundle(apply = false) {
     start +
     studioChamferContour.toString() +
     end +
-    replaceOnce(base, hook, patchedHook);
+    replaceOnce(replaceOnce(base, hook, patchedHook), arcHook, patchedArcHook);
   if (apply) {
     fs.writeFileSync('media/kicanvas/kicanvas.js', expected);
   } else if (current !== expected) {
     throw new Error(
-      'KiCanvas chamfer patch is stale; run bundle-kicanvas.js --apply and review the diff.'
+      'KiCanvas vendor patch is stale; run bundle-kicanvas.js --apply and review the diff.'
     );
   }
 }
