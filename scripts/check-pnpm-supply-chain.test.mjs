@@ -646,6 +646,7 @@ test("December 2026 fixed security dependencies are the only resolved versions",
     "cross-spawn": "7.1.2",
     tar: "8.1.6",
     glob: "14.0.9",
+    "css-what": "8.1.0",
     minimatch: "11.0.12",
     terser: "5.51.4",
   };
@@ -694,4 +695,48 @@ test("December 2026 upgraded tar and cross-spawn preserve basic consumer APIs", 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("#1084 fixed css-what preserves the Release Please parser consumer", () => {
+  const extensionRequire = createRequire(
+    new URL("../apps/vscode-extension/package.json", import.meta.url),
+  );
+  const releaseRequire = createRequire(
+    extensionRequire.resolve("release-please/package.json"),
+  );
+  const parserRequire = createRequire(
+    releaseRequire.resolve("node-html-parser/package.json"),
+  );
+  const selectorRequire = createRequire(parserRequire.resolve("css-select"));
+  assert.equal(selectorRequire("css-what/package.json").version, "8.1.0");
+
+  const { parse } = releaseRequire("node-html-parser");
+  const html = parse(
+    '<details><summary>Test</summary><p class="note" data-kind="a">a</p><p class="note" data-kind="b">b</p></details>',
+  );
+  assert.equal(
+    html.querySelectorAll('details > p.note:not([data-kind="b"])').length,
+    1,
+  );
+  assert.equal(html.querySelector('p[data-kind="b"]').textContent, "b");
+  assert.equal(html.getElementsByTagName("summary")[0].textContent, "Test");
+
+  const { PullRequestBody } = releaseRequire(
+    "./build/src/util/pull-request-body.js",
+  );
+  const { Version } = releaseRequire("./build/src/version.js");
+  const body = new PullRequestBody(
+    [
+      {
+        component: "extension",
+        version: Version.parse("2.7.22"),
+        notes: "## Fixes\n\n- Geometry",
+      },
+    ],
+    { useComponents: true },
+  );
+  const parsed = PullRequestBody.parse(body.toString());
+  assert.equal(parsed.releaseData[0].version.toString(), "2.7.22");
+  assert.equal(parsed.releaseData[0].component, "extension");
+  assert.match(parsed.releaseData[0].notes, /Geometry/u);
 });
