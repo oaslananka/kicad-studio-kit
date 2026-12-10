@@ -1,1 +1,8 @@
 KiCanvas bundle sourced from https://github.com/theacodes/kicanvas under the MIT license.
+
+Local Studio Kit chamfered-pad correction (#1082).
+The historical upstream source revision of the original committed bundle is
+not recorded. The original artifact SHA-256 is
+c96f9c2f71bfccd7a1eb76e33a9947691b7ed6cd23c00282610840cbb207d27b.
+The checked-in scripts/kicanvas-chamfer.js and scripts/bundle-kicanvas.js
+generate and verify this narrow modification against that exact artifact.

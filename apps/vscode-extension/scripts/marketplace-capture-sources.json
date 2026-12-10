@@ -12,6 +12,7 @@
     "src/providers/viewer/schematicFocusBounds.ts",
     "src/providers/viewer/viewerControllerScript.ts",
     "src/providers/viewer/viewerPayload.ts",
+    "media/kicanvas/kicanvas.js",
     "media/kicanvas/viewer.css",
     "media/styles/bom.css",
     "media/viewer/bom.html",

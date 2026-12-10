@@ -53,6 +53,8 @@ jobs:
             --report-dir=apps/vscode-extension/coverage/sonar-scripts \
             --include='scripts/**/*.mjs' \
             --include='apps/vscode-extension/scripts/check-marketplace-assets.js' \
+            --include='apps/vscode-extension/scripts/kicanvas-chamfer.js' \
+            --include='apps/vscode-extension/scripts/bundle-kicanvas.js' \
             --exclude='**/*.test.mjs' \
             node --test \
               --test-concurrency=1 \
@@ -78,7 +80,8 @@ jobs:
               scripts/check-release-provenance.test.mjs \
               scripts/check-release-please-monorepo.test.mjs \
               scripts/check-signed-shadow-release.test.mjs \
-              apps/vscode-extension/scripts/check-marketplace-assets.test.mjs
+              apps/vscode-extension/scripts/check-marketplace-assets.test.mjs \
+              apps/vscode-extension/scripts/kicanvas-chamfer.test.mjs
       - name: Rebase Jest LCOV paths to the repository root
         run: node scripts/prepare-sonar-lcov.mjs
       - name: Check LCOV evidence before upload
@@ -119,6 +122,8 @@ jobs:
           grep -q '^SF:scripts/lib/github-signed-commit.mjs' "$script_lcov"
           grep -q '^SF:scripts/lib/release-surface.mjs' "$script_lcov"
           grep -q '^SF:apps/vscode-extension/scripts/check-marketplace-assets.js' "$script_lcov"
+          grep -Fqx 'SF:apps/vscode-extension/scripts/kicanvas-chamfer.js' "$script_lcov"
+          grep -Fqx 'SF:apps/vscode-extension/scripts/bundle-kicanvas.js' "$script_lcov"
           echo "Verified headline Jest, critical Jest, and Node c8 LCOV source-file entries"
       - name: Upload analysis and LCOV to SonarQube Cloud
         shell: bash
