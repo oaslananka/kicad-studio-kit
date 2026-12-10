@@ -51,6 +51,9 @@ ignoredOptionalDependencies:
   - keytar
 
 overrides:
+  # GHSA-9j36-46c5-8qff, GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4.
+  # Release Please uses this dev-only chain; remove when upstream resolves a safe version.
+  "css-select@5.2.2>css-what": 8.1.0
   # GHSA-gcqx-w48m-w2h4: upstream deepmerge has no fixed 4.3.x release.
   # Limit the last non-affected v4 (4.1.2) to Jest config only; remove this
   # exception once Jest depends on a maintained non-vulnerable replacement.
