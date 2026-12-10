@@ -62,7 +62,7 @@ function studioChamferContour(pad) {
         Math.min(
           64,
           Math.ceil(
-            Math.PI / (4 * Math.acos(Math.max(-1, 1 - 0.0005 / radius)))
+            Math.PI / (4 * Math.acos(Math.max(-1, 1 - 1 / 2000 / radius)))
           )
         )
       );

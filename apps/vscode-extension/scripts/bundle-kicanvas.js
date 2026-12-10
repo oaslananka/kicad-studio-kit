@@ -29,32 +29,27 @@ function replaceOnce(source, oldText, newText) {
   );
 }
 
-function prepareBundle(root, apply = false) {
-  const outputDir = path.join(root, 'media', 'kicanvas');
-  const outputFile = path.join(outputDir, 'kicanvas.js');
-  const noticeFile = path.join(outputDir, 'NOTICE.txt');
+function prepareBundle(apply = false) {
   const minimumBundleBytes = 50 * 1024;
 
-  fs.mkdirSync(outputDir, { recursive: true });
-
-  if (!fs.existsSync(outputFile)) {
+  if (!fs.existsSync('media/kicanvas/kicanvas.js')) {
     throw new Error(
       'Missing committed KiCanvas bundle at media/kicanvas/kicanvas.js.'
     );
   }
 
-  const stat = fs.statSync(outputFile);
+  const stat = fs.statSync('media/kicanvas/kicanvas.js');
   if (stat.size < minimumBundleBytes) {
     throw new Error(
       `KiCanvas bundle is unexpectedly small: ${stat.size} bytes.`
     );
   }
 
-  if (!fs.existsSync(noticeFile)) {
+  if (!fs.existsSync('media/kicanvas/NOTICE.txt')) {
     throw new Error('Missing KiCanvas NOTICE file.');
   }
 
-  const current = fs.readFileSync(outputFile, 'utf8');
+  const current = fs.readFileSync('media/kicanvas/kicanvas.js', 'utf8');
   let base = current;
   if (current.startsWith(start)) {
     const boundary = current.indexOf(end, start.length);
@@ -72,7 +67,7 @@ function prepareBundle(root, apply = false) {
     end +
     replaceOnce(base, hook, patchedHook);
   if (apply) {
-    fs.writeFileSync(outputFile, expected);
+    fs.writeFileSync('media/kicanvas/kicanvas.js', expected);
   } else if (current !== expected) {
     throw new Error(
       'KiCanvas chamfer patch is stale; run bundle-kicanvas.js --apply and review the diff.'
@@ -82,9 +77,8 @@ function prepareBundle(root, apply = false) {
 
 module.exports = { prepareBundle };
 
-if (require.main === module) {
-  prepareBundle(
-    path.resolve(__dirname, '..'),
-    process.argv.includes('--apply')
-  );
+// The CLI always operates on its own checkout, not a caller-supplied path.
+if (require.main?.filename === __filename) {
+  process.chdir(path.resolve(__dirname, '..'));
+  prepareBundle(process.argv.includes('--apply'));
 }

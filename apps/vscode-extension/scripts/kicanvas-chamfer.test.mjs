@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { URL } from 'node:url';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
@@ -75,48 +72,67 @@ test('unsupported or degenerate input stays on the existing painter path', () =>
 });
 
 test('bundle verifier rejects drift, and reapplication is deterministic', (context) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-chamfer-'));
-  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const media = path.join(root, 'media/kicanvas');
-  fs.mkdirSync(media, { recursive: true });
-  const bundle = path.join(media, 'kicanvas.js');
-  const notice = path.join(media, 'NOTICE.txt');
   const original = fs.readFileSync(
-    new URL('../media/kicanvas/kicanvas.js', import.meta.url),
+    'apps/vscode-extension/media/kicanvas/kicanvas.js',
     'utf8'
   );
-  const run = (...args) => prepareBundle(root, ...args);
-  const reject = (message, ...args) =>
-    assert.throws(() => run(...args), message);
+  let current;
+  let notice = false;
+  const exists = fs.existsSync.bind(fs);
+  const stat = fs.statSync.bind(fs);
+  const read = fs.readFileSync.bind(fs);
+  context.mock.method(fs, 'existsSync', (file) => {
+    if (file === 'media/kicanvas/kicanvas.js') return current !== undefined;
+    if (file === 'media/kicanvas/NOTICE.txt') return notice;
+    return exists(file);
+  });
+  context.mock.method(fs, 'statSync', (file, ...args) => {
+    if (file === 'media/kicanvas/kicanvas.js')
+      return { size: Buffer.byteLength(current) };
+    return stat(file, ...args);
+  });
+  context.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (file === 'media/kicanvas/kicanvas.js') return current;
+    return read(file, ...args);
+  });
+  const writes = context.mock.method(fs, 'writeFileSync', (file, value) => {
+    assert.equal(file, 'media/kicanvas/kicanvas.js');
+    current = value;
+  });
+  const reject = (message, apply = false) => {
+    const before = current;
+    const count = writes.mock.callCount();
+    assert.throws(() => prepareBundle(apply), message);
+    assert.equal(current, before);
+    assert.equal(writes.mock.callCount(), count);
+  };
   reject(/Missing committed KiCanvas bundle/u);
-  fs.writeFileSync(bundle, 'tiny');
+  current = 'tiny';
   reject(/unexpectedly small/u);
-  fs.writeFileSync(bundle, original);
+  current = original;
   reject(/Missing KiCanvas NOTICE/u);
-  fs.writeFileSync(notice, 'test notice');
-  run();
-  run(true);
-  assert.equal(fs.readFileSync(bundle, 'utf8'), original);
-  fs.writeFileSync(
-    bundle,
-    original.replace('/* studio-kit: end chamfer patch */', '/* incomplete */')
+  notice = true;
+  prepareBundle();
+  assert.equal(writes.mock.callCount(), 0);
+  prepareBundle(true);
+  assert.equal(current, original);
+  current = original.replace(
+    '/* studio-kit: end chamfer patch */',
+    '/* incomplete */'
   );
   reject(/Incomplete KiCanvas chamfer patch/u);
-  const stale = original.replace(
+  current = original.replace(
     'function studioChamferContour(pad)',
     'function staleContour(pad)'
   );
-  assert.notEqual(stale, original);
-  fs.writeFileSync(bundle, stale);
+  assert.notEqual(current, original);
   reject(/chamfer patch is stale/u);
-  run(true);
-  assert.equal(fs.readFileSync(bundle, 'utf8'), original);
+  prepareBundle(true);
+  assert.equal(current, original);
   const marker = 'case"roundrect":case"trapezoid":{if(r.shape==="roundrect")';
   assert.ok(original.includes(marker));
-  fs.writeFileSync(bundle, original.replace(marker, 'broken-painter-hook'));
+  current = original.replace(marker, 'broken-painter-hook');
   reject(/Unexpected KiCanvas painter hook/u, true);
-  const tampered = original + '\n// test drift\n';
-  fs.writeFileSync(bundle, tampered);
+  current = original + '\n// test drift\n';
   reject(/Unexpected KiCanvas base digest/u, true);
-  assert.equal(fs.readFileSync(bundle, 'utf8'), tampered);
 });
