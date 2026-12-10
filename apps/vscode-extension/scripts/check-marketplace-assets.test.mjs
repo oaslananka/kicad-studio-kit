@@ -63,6 +63,15 @@ test('#1064 marketplace provenance tracks shared project discovery source', (con
   assert.throws(runMarketplaceCheck, /capture source fingerprint changed/iu);
 });
 
+test('#1082 marketplace provenance tracks the actual KiCanvas bundle', (context) => {
+  mockTextFile(
+    context,
+    'media/kicanvas/kicanvas.js',
+    (original) => original + '\n// renderer source changed\n'
+  );
+  assert.throws(runMarketplaceCheck, /capture source fingerprint changed/iu);
+});
+
 test('#710 marketplace checker rejects stale capture schema', (context) => {
   mockTextFile(
     context,

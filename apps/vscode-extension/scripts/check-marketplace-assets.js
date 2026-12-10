@@ -137,6 +137,10 @@ function captureSourceContents() {
       'src/providers/viewer/viewerControllerScript.ts',
       fs.readFileSync('src/providers/viewer/viewerControllerScript.ts')
     ],
+    [
+      'media/kicanvas/kicanvas.js',
+      fs.readFileSync('media/kicanvas/kicanvas.js')
+    ],
     ['media/kicanvas/viewer.css', fs.readFileSync('media/kicanvas/viewer.css')],
     ['media/styles/bom.css', fs.readFileSync('media/styles/bom.css')],
     [
