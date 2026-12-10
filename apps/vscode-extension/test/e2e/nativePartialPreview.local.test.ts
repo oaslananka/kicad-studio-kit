@@ -432,11 +432,15 @@ test('within-budget Jetson test derivative retains routing across two PARTIAL pa
     !optedIn || !fs.existsSync(original),
     'Local native KiCad Jetson demo only'
   );
-  const expectedHash = sha256(original);
+  const originalBytes = fs.readFileSync(original);
+  const expectedHash = createHash('sha256').update(originalBytes).digest('hex');
+  // Windows ships this same demo with CRLF line endings. Normalize only
+  // the test derivative, and require the exact native-verified LF hash.
+  const canonicalSource = originalBytes.toString('utf8').replace(/\r\n/g, '\n');
   test.skip(
-    expectedHash !==
+    createHash('sha256').update(canonicalSource).digest('hex') !==
       'e61179b68ac151376f5552f91a8acc2aed46f0cc4cd9c771049490735cdbf3f8',
-    'Exact native-verified Jetson source required for fixed geometry expectations'
+    'Exact native-verified Jetson source (LF or CRLF) required for fixed geometry expectations'
   );
   const fixtureDir = fs.mkdtempSync(
     path.join(os.tmpdir(), 'studio-jetson-partial-test-')
@@ -445,12 +449,13 @@ test('within-budget Jetson test derivative retains routing across two PARTIAL pa
   let session: VsCodeSession | undefined;
   try {
     let removed = 0;
-    const source = fs
-      .readFileSync(original, 'utf8')
-      .replace(/^\t\(zone(?=[\s(])[\s\S]*?^\t\)\n/gm, () => {
+    const source = canonicalSource.replace(
+      /^\t\(zone(?=[\s(])[\s\S]*?^\t\)\n/gm,
+      () => {
         removed++;
         return '';
-      });
+      }
+    );
     expect(removed).toBe(125);
     const derived = path.join(fixtureDir, name);
     fs.writeFileSync(derived, source, { flag: 'wx' });
