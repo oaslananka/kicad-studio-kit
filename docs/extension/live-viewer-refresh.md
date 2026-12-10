@@ -42,26 +42,18 @@ connection or additional background service is needed.
 
 ## Multilayer PCB inspection
 
-Open a `*.kicad_pcb` file and select **Panel** in the embedded viewer to
-display the **PCB Layers** section. The colored swatches are read from the
-actual KiCanvas layer model, so the legend reflects the active renderer theme
-rather than a separate, misleading hard-coded color map. An unavailable
-renderer color is shown as a neutral swatch.
+Open a `*.kicad_pcb` file and select **Panel → PCB Layers**. Swatches
+use the active KiCanvas layer colors; unavailable colors are neutral.
 
-- The layer list comes from the complete top-level PCB layer table, regardless
-  of line breaks. Oversized-file metadata still uses the existing bounded
-  source prefix; an incomplete or invalid layer table is not guessed.
-- **All**, **None** and **Copper Only** change the selected PCB layer set.
-- Click a layer name to focus it and enter **Dim others** mode. KiCanvas draws
-  the focused layer on top and dims other layers while retaining their context.
-- **Solo** displays the selected PCB document layer; internal pad, via and
-  overlay layers may remain for orientation. **Normal** restores the previous
-  visible-layer selection. Selecting a different layer changes the focus.
-- The active layer, mode and visible-layer selection are preserved with the
-  viewer state when a saved file refreshes. They do not edit the KiCad board.
-- Layer controls require the interactive KiCanvas renderer. The CLI SVG and
-  metadata-only fallbacks explicitly disable these controls because their
-  exported image does not expose independent interactive layers.
+- Complete top-level layer tables support any line formatting. Oversized
+  files retain bounded prefix reads; incomplete tables are not guessed.
+- **All**, **None** and **Copper Only** select visible layers.
+- Click a layer name to focus it in **Dim others** mode: the focused layer
+  is drawn on top while others remain dimmed.
+- **Solo** shows the selected document layer (internal pad, via and overlay
+  layers may remain). **Normal** restores the prior visible-layer selection.
+- Focus, mode and visibility persist across refresh without editing the PCB.
+- Interactive layer controls are disabled in CLI SVG and metadata-only modes.
 
 KiCanvas embedding is experimental. Real 4-, 8-, 16- and 32-copper-layer
 tests cover the bundled renderer and its fallback. The KiCad PCB file remains
