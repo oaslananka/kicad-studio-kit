@@ -2998,6 +2998,23 @@ describe.each([
     );
   });
 
+  it('exposes compact PCB layer metadata through the actual provider (#1085)', () => {
+    if (extension !== '.kicad_pcb') return;
+    const provider = new ContextProvider({
+      extensionUri: vscode.Uri.file('/extension')
+    } as vscode.ExtensionContext) as unknown as PcbEditorProvider;
+    const metadata = (provider as any).buildViewerMetadata(
+      vscode.Uri.file(tempFile),
+      '(kicad_pcb (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user)))'
+    );
+    expect(metadata.layers).toEqual([
+      { name: 'F.Cu', kind: 'signal', visible: true },
+      { name: 'B.Cu', kind: 'signal', visible: true },
+      { name: 'Edge.Cuts', kind: 'user', visible: true }
+    ]);
+    provider.dispose();
+  });
+
   it('indexes only placed schematic references, excluding library definitions', () => {
     if (extension !== '.kicad_sch') return;
     const provider = new ContextProvider({
