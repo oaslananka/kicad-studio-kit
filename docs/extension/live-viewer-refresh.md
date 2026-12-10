@@ -83,6 +83,15 @@ explicitly incomplete partial preview, the toolbar returns to that bounded
 snapshot instead of rereading the oversized source. Start a new preview region
 to inspect a fresh bounded source; a partial snapshot is not the full design.
 
+For a partial region, source headers are reserved before distributing the
+2 MiB page budget across drawable kinds. Routing gets the first selection
+opportunity, then each kind advances only through its own source-order
+prefix. This avoids losing all routing to a large footprint, but a
+near-budget footprint may be deferred to a later page. Objects that do not
+fit are still reported as omitted; no smaller successor silently bypasses
+them. The 80 MiB source ceiling and 8 MiB accumulated preview ceiling are
+unchanged, and zones and connectivity remain unverified.
+
 Refresh targets the **embedded KiCanvas preview**, not the KiCad editors.
 Rendering is not incremental; large boards may take longer to redraw.
 

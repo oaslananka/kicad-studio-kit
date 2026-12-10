@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as os from 'node:os';
 import { expect, test } from '@playwright/test';
 import type { Frame } from '@playwright/test';
-import { launchVsCodeWithFixtures } from './vscodeHarness';
+import { launchVsCodeWithFixtures, type VsCodeSession } from './vscodeHarness';
 
 // Explicit local-only acceptance against an unmodified installed KiCad 10
 // 12-layer dense engineering board. No manufacturer/cloud interaction.
@@ -43,7 +44,9 @@ test('real KiCad 10 dense PCB keeps partial previews and original copper plots d
   const original = path.join(demoDir, boardName);
   const expectedHash = sha256(original);
   const session = await launchVsCodeWithFixtures({
-    workspaceSourcePath: demoDir
+    workspaceSourcePath: demoDir,
+    // Local headless Linux has no guaranteed hardware WebGL2 context.
+    softwareWebgl: process.platform === 'linux'
   });
   try {
     const workspaceBoard = path.join(session.workspacePath, boardName);
@@ -317,5 +320,220 @@ test('real KiCad 10 dense PCB keeps partial previews and original copper plots d
     });
   } finally {
     await session.close();
+  }
+});
+
+async function selectJetsonRegion(
+  session: VsCodeSession,
+  name: string
+): Promise<Frame> {
+  const picker = session.page.locator('.quick-input-widget');
+  await session.page.keyboard.press('Control+P');
+  await expect(picker).toBeVisible();
+  await picker.locator('input').fill(name);
+  await expect(picker).toContainText(name, { timeout: 30_000 });
+  await session.page.keyboard.press('Enter');
+  await expect(session.page.locator('.tab.active')).toContainText(name);
+  await expect(session.page.locator('.statusbar')).toContainText('MCP', {
+    timeout: 60_000
+  });
+  let viewer: Frame | undefined;
+  await expect
+    .poll(
+      async () => {
+        for (const frame of session.page.frames()) {
+          if (await frame.locator('#viewer-engine-badge').count()) {
+            viewer = frame;
+            return true;
+          }
+        }
+        return false;
+      },
+      { timeout: 35_000 }
+    )
+    .toBe(true);
+  if (!viewer) throw new Error('Jetson dense PCB viewer did not mount');
+  await expect(viewer.locator('#viewer-engine-badge')).toHaveText(
+    'Metadata only'
+  );
+  const partial = viewer.locator('#partial-preview-section');
+  if (!(await partial.isVisible()))
+    await viewer.locator('#side-panel-toggle').click();
+  await expect(partial).toBeVisible();
+  await viewer.locator('#partial-x-min').fill('104.930532');
+  await viewer.locator('#partial-x-max').fill('194.930532');
+  await viewer.locator('#partial-y-min').fill('58.71');
+  await viewer.locator('#partial-y-max').fill('148.71');
+  await viewer.locator('#partial-start-btn').click();
+  return viewer;
+}
+
+test('real KiCad Jetson above the partial-source limit stays metadata-only', async () => {
+  const name = 'jetson-agx-thor-baseboard.kicad_pcb';
+  const jetsonDir = path.join(
+    path.dirname(demoDir),
+    'jetson-agx-thor-baseboard'
+  );
+  const original = path.join(jetsonDir, name);
+  const optedIn =
+    (process.platform === 'win32' &&
+      process.env.KICADSTUDIO_LOCAL_WINDOWS_ACCEPTANCE === '1') ||
+    (process.platform === 'linux' &&
+      process.env.KICADSTUDIO_LOCAL_LINUX_ACCEPTANCE === '1');
+  test.skip(
+    !optedIn || !fs.existsSync(original),
+    'Local native KiCad Jetson demo only'
+  );
+  // The installed 10.0.8 original is 84,806,775 bytes, above the
+  // existing 80 MiB source limit. Do not raise it to run an allocation test.
+  test.skip(
+    fs.statSync(original).size <= 80 * 1024 * 1024,
+    'This fixture is not above the source limit'
+  );
+  const expectedHash = sha256(original);
+  const session = await launchVsCodeWithFixtures({
+    workspaceSourcePath: jetsonDir
+  });
+  try {
+    const workspaceBoard = path.join(session.workspacePath, name);
+    expect(sha256(workspaceBoard)).toBe(expectedHash);
+    const viewer = await selectJetsonRegion(session, name);
+    await expect(viewer.locator('#partial-preview-status')).toContainText(
+      'Partial preview is offered for PCB files between 10 and 80 MiB.',
+      { timeout: 12_000 }
+    );
+    await expect(viewer.locator('#viewer-engine-badge')).toHaveText(
+      'Metadata only'
+    );
+    await expect(viewer.locator('#partial-preview-banner')).toBeHidden();
+    expect(sha256(original)).toBe(expectedHash);
+    expect(sha256(workspaceBoard)).toBe(expectedHash);
+    console.log('NATIVE_JETSON_OVERSIZE_GUARD=PASS_READ_ONLY');
+  } finally {
+    await session.close();
+  }
+});
+
+// This is a test-only derivative of the exact installed 10.0.8 demo. The
+// original exceeds the host's 80 MiB limit. Removing top-level zones retains
+// authentic pad/routing expressions without claiming equivalent copper fills.
+test('within-budget Jetson test derivative retains routing across two PARTIAL pages', async () => {
+  const original = path.join(
+    path.dirname(demoDir),
+    'jetson-agx-thor-baseboard',
+    'jetson-agx-thor-baseboard.kicad_pcb'
+  );
+  const optedIn =
+    (process.platform === 'win32' &&
+      process.env.KICADSTUDIO_LOCAL_WINDOWS_ACCEPTANCE === '1') ||
+    (process.platform === 'linux' &&
+      process.env.KICADSTUDIO_LOCAL_LINUX_ACCEPTANCE === '1');
+  test.skip(
+    !optedIn || !fs.existsSync(original),
+    'Local native KiCad Jetson demo only'
+  );
+  const expectedHash = sha256(original);
+  test.skip(
+    expectedHash !==
+      'e61179b68ac151376f5552f91a8acc2aed46f0cc4cd9c771049490735cdbf3f8',
+    'Exact native-verified Jetson source required for fixed geometry expectations'
+  );
+  const fixtureDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'studio-jetson-partial-test-')
+  );
+  const name = 'jetson-test-no-zones.kicad_pcb';
+  let session: VsCodeSession | undefined;
+  try {
+    let removed = 0;
+    const source = fs
+      .readFileSync(original, 'utf8')
+      .replace(/^\t\(zone(?=[\s(])[\s\S]*?^\t\)\n/gm, () => {
+        removed++;
+        return '';
+      });
+    expect(removed).toBe(125);
+    const derived = path.join(fixtureDir, name);
+    fs.writeFileSync(derived, source, { flag: 'wx' });
+    const derivedHash = sha256(derived);
+    expect(derivedHash).toBe(
+      'fc0d2db390680f259b986ebf72c9172a89dc23ad59721377fe07365691e6e1ee'
+    );
+    expect(fs.statSync(derived).size).toBe(70799784);
+    session = await launchVsCodeWithFixtures({
+      workspaceSourcePath: fixtureDir,
+      softwareWebgl: process.platform === 'linux'
+    });
+    const workspaceBoard = path.join(session.workspacePath, name);
+    expect(sha256(workspaceBoard)).toBe(derivedHash);
+    const viewer = await selectJetsonRegion(session, name);
+    const status = viewer.locator('#partial-preview-status');
+    const assertPage = async (remaining: string, counts: number[]) => {
+      await expect(status).toContainText(
+        'Not loaded in this region: ' + remaining,
+        { timeout: 45_000 }
+      );
+      await expect(viewer.locator('#viewer-status')).toContainText(
+        'Interactive renderer loaded',
+        { timeout: 45_000 }
+      );
+      await expect(viewer.locator('#viewer-engine-badge')).toHaveText(
+        'KiCanvas'
+      );
+      await expect(viewer.locator('#partial-preview-banner')).toContainText(
+        'PARTIAL PREVIEW'
+      );
+      await expect(status).toContainText(
+        'Zones omitted. Net continuity unverified.'
+      );
+      await expect
+        .poll(
+          () =>
+            viewer.evaluate(() => {
+              const content =
+                document.querySelector('#viewer-mount kicanvas-source')
+                  ?.textContent ?? '';
+              return ['segment', 'via', 'arc'].map(
+                (kind) =>
+                  (content.match(new RegExp('^\\(' + kind + '\\b', 'gm')) ?? [])
+                    .length
+              );
+            }),
+          { timeout: 45_000 }
+        )
+        .toEqual(counts);
+      for (const id of [
+        'export-png-btn',
+        'export-svg-btn',
+        'reference-search',
+        'net-search',
+        'zone-fills-btn'
+      ]) {
+        await expect(viewer.locator('#' + id)).toBeDisabled();
+      }
+    };
+    await assertPage(
+      '9386 segments, 1406 vias, 1159 copper arcs, 533 footprints.',
+      [42, 42, 30]
+    );
+    await expect(viewer.locator('#partial-next-btn')).toBeEnabled();
+    await viewer.locator('#partial-next-btn').click();
+    await assertPage(
+      '8986 segments, 1306 vias, 1129 copper arcs, 511 footprints.',
+      [442, 142, 60]
+    );
+    expect(sha256(original)).toBe(expectedHash);
+    expect(sha256(derived)).toBe(derivedHash);
+    expect(sha256(workspaceBoard)).toBe(derivedHash);
+    console.log('NATIVE_JETSON_DERIVED_PARTIAL_TWO_PAGES=PASS_READ_ONLY');
+    await test.info().attach('native-jetson-derived-partial-preview', {
+      body: await session.page.screenshot({ fullPage: true }),
+      contentType: 'image/png'
+    });
+  } finally {
+    try {
+      await session?.close();
+    } finally {
+      fs.rmSync(fixtureDir, { recursive: true, force: true });
+    }
   }
 });
