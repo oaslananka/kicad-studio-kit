@@ -492,11 +492,11 @@ test('within-budget Jetson test derivative retains routing across two PARTIAL pa
               const content =
                 document.querySelector('#viewer-mount kicanvas-source')
                   ?.textContent ?? '';
-              return ['segment', 'via', 'arc'].map(
-                (kind) =>
-                  (content.match(new RegExp('^\\(' + kind + '\\b', 'gm')) ?? [])
-                    .length
-              );
+              return [
+                (content.match(/^\(segment\b/gm) ?? []).length,
+                (content.match(/^\(via\b/gm) ?? []).length,
+                (content.match(/^\(arc\b/gm) ?? []).length
+              ];
             }),
           { timeout: 45_000 }
         )
