@@ -16,6 +16,13 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.22](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.21...vscode-extension-v2.7.22) (2026-12-10)
+
+
+### Bug Fixes
+
+* **kicad-studio:** render chamfered pad corners ([#1083](https://github.com/oaslananka/kicad-studio-kit/issues/1083)) ([a4e25db](https://github.com/oaslananka/kicad-studio-kit/commit/a4e25dbac2ed4e48678fc0cf91a0b7e80e653404))
+
 ## [2.7.21](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.20...vscode-extension-v2.7.21) (2026-12-10)
 
 
