@@ -16,6 +16,13 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.23](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.22...vscode-extension-v2.7.23) (2026-12-10)
+
+
+### Bug Fixes
+
+* **kicad-studio:** parse PCB layer tables independently of line breaks ([#1088](https://github.com/oaslananka/kicad-studio-kit/issues/1088)) ([e08e469](https://github.com/oaslananka/kicad-studio-kit/commit/e08e46901f65cf239621d03b74688a71f6ab543b))
+
 ## [2.7.22](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.21...vscode-extension-v2.7.22) (2026-12-10)
 
 
