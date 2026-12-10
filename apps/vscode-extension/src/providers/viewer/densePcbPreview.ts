@@ -89,6 +89,65 @@ const DEFAULT_LIMITS: Readonly<Record<PcbDrawableKind, number>> = {
 };
 
 const DRAWABLE_KINDS = new Set<string>(Object.keys(DEFAULT_LIMITS));
+
+type PreviewPart = {
+  start: number;
+  end: number;
+  bytes: number;
+  pads: number;
+};
+
+type DrawableQueue = {
+  parts: PreviewPart[];
+  bytes: number;
+  blocked: boolean;
+};
+
+const ALLOCATION_ORDER: readonly PcbDrawableKind[] = [
+  'segment',
+  'via',
+  'arc',
+  'footprint',
+  'gr_line',
+  'gr_arc'
+];
+
+/**
+ * Allocate only the next source expression of each kind in each round.
+ * A kind that no longer fits retains its cursor; other kinds can progress.
+ * Routing goes first so a single near-budget footprint cannot starve it.
+ * Candidate queues hold offsets, not copies of the source geometry.
+ */
+function appendDrawablePrefixes(
+  candidates: ReadonlyMap<string, DrawableQueue>,
+  parts: PreviewPart[],
+  remainingBytes: number,
+  included: Record<string, number>,
+  omitted: Record<string, number>
+): number {
+  let pads = 0;
+  const active = new Set(
+    ALLOCATION_ORDER.filter((kind) => candidates.has(kind))
+  );
+  while (active.size > 0) {
+    for (const kind of active) {
+      const entry = candidates.get(kind)?.parts[included[kind] ?? 0];
+      if (!entry || entry.bytes > remainingBytes) {
+        active.delete(kind);
+        continue;
+      }
+      parts.push(entry);
+      included[kind] = (included[kind] ?? 0) + 1;
+      remainingBytes -= entry.bytes;
+      pads += entry.pads;
+    }
+  }
+  for (const [kind, queue] of candidates) {
+    const missing = queue.parts.length - (included[kind] ?? 0);
+    if (missing > 0) omitted[kind] = (omitted[kind] ?? 0) + missing;
+  }
+  return pads;
+}
 const COORDINATE =
   /\((?:at|start|end|mid|center)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g;
 const LAYER = /\((?:layer|layers)\s+((?:"[^"]+"\s*)+)/;
@@ -107,7 +166,8 @@ export function selectBoundedPcbPreview(
   const { bounds, maxBytes, limits, cursor, layerSet, continuationToken } =
     validatePreviewRequest(source, options);
 
-  const parts: string[] = [];
+  const parts: PreviewPart[] = [];
+  const candidates = new Map<string, DrawableQueue>();
   const included: Record<string, number> = {};
   const omitted: Record<string, number> = {};
   const sourceObjects: Record<string, number> = {};
@@ -117,11 +177,9 @@ export function selectBoundedPcbPreview(
   let omittedZoneOutlinesInViewport = 0;
   let unclassifiedZoneOutlines = 0;
   let sourceFootprintPads = 0;
-  let includedFootprintPads = 0;
   const eligibleInViewport: Record<string, number> = {};
   const declaredCopperLayers = new Set<string>();
   let usedBytes = Buffer.byteLength('(kicad_pcb\n\n)\n');
-  let drawableBudgetExhausted = false;
   let depth = 0;
   let quoted = false;
   let escaped = false;
@@ -312,33 +370,51 @@ export function selectBoundedPcbPreview(
 
       const index = eligibleInViewport[key] ?? 0;
       eligibleInViewport[key] = index + 1;
+      const queue = candidates.get(key);
       if (
         index < cursor[key as PcbDrawableKind] ||
-        drawableBudgetExhausted ||
-        (included[key] ?? 0) >= limits[key as PcbDrawableKind]
+        queue?.blocked ||
+        (queue?.parts.length ?? 0) >= limits[key as PcbDrawableKind]
       ) {
         omitted[key] = (omitted[key] ?? 0) + 1;
         continue;
       }
     }
 
-    const part = source.slice(start, i + 1);
-    const bytes = Buffer.byteLength(part, 'utf8') + 1;
-    if (usedBytes + bytes > maxBytes) {
-      if (headerField) {
-        throw new Error(
-          'The KiCad board header exceeds the preview byte budget.'
-        );
+    const bytes = Buffer.byteLength(source.slice(start, i + 1), 'utf8') + 1;
+    const part = {
+      start,
+      end: i + 1,
+      bytes,
+      pads: key === 'footprint' ? footprintPadCount : 0
+    };
+    if (drawable) {
+      const queue = candidates.get(key) ?? {
+        parts: [],
+        bytes: 0,
+        blocked: false
+      };
+      candidates.set(key, queue);
+      // At most one page of candidate bytes per kind, subject to its object
+      // cap. A later, smaller item must never bypass a blocked predecessor.
+      if (queue.bytes + bytes > maxBytes) {
+        queue.blocked = true;
+        omitted[key] = (omitted[key] ?? 0) + 1;
+      } else {
+        queue.parts.push(part);
+        queue.bytes += bytes;
       }
-      omitted[key] = (omitted[key] ?? 0) + 1;
-      // A global page budget must yield a source-order prefix per kind.
-      // Accepting smaller later items would make cursor paging skip objects.
-      drawableBudgetExhausted = true;
       continue;
+    }
+    // Mandatory source headers take precedence, even if a header occurs
+    // after drawable expressions. The header alone must fit the budget.
+    if (usedBytes + bytes > maxBytes) {
+      throw new Error(
+        'The KiCad board header exceeds the preview byte budget.'
+      );
     }
     parts.push(part);
     included[key] = (included[key] ?? 0) + 1;
-    if (key === 'footprint') includedFootprintPads += footprintPadCount;
     usedBytes += bytes;
   }
 
@@ -356,6 +432,15 @@ export function selectBoundedPcbPreview(
     }
   }
 
+  const includedFootprintPads = appendDrawablePrefixes(
+    candidates,
+    parts,
+    maxBytes - usedBytes,
+    included,
+    omitted
+  );
+  // Preserve the exact original order of all selected source expressions.
+  parts.sort((left, right) => left.start - right.start);
   const omittedInViewport: Record<string, number> = {};
   for (const [key, eligible] of Object.entries(eligibleInViewport)) {
     omittedInViewport[key] = eligible - (included[key] ?? 0);
@@ -375,7 +460,10 @@ export function selectBoundedPcbPreview(
   }
 
   return {
-    text: '(kicad_pcb\n' + parts.join('\n') + '\n)\n',
+    text:
+      '(kicad_pcb\n' +
+      parts.map((part) => source.slice(part.start, part.end)).join('\n') +
+      '\n)\n',
     included,
     omitted,
     sourceObjects,

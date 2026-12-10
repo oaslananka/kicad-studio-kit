@@ -580,6 +580,114 @@ describe('bounded genuine KiCad PCB spatial preview', () => {
     expect(empty.nextCursor.segment).toBe(3);
   });
 
+  it('allocates routing before a near-budget footprint without losing its cursor', () => {
+    const source =
+      '(kicad_pcb (layers (0 "F.Cu" signal))' +
+      '(footprint "Large" (layer "F.Cu") (at 1 1) (property "X" "' +
+      'x'.repeat(3920) +
+      '") (uuid "large"))' +
+      '(footprint "Small" (layer "F.Cu") (at 2 2) (uuid "small"))' +
+      '(segment (start 1 1) (end 2 2) (layer "F.Cu") (uuid "track-1"))' +
+      '(segment (start 2 2) (end 3 3) (layer "F.Cu") (uuid "track-2"))' +
+      ')';
+    const options = {
+      viewport: VIEWPORT,
+      maxBytes: 4096,
+      limits: { segment: 1 }
+    };
+    const ids = (text: string) =>
+      [...text.matchAll(/\(uuid "([^"]+)"\)/g)].map((match) => match[1]);
+    const first = selectBoundedPcbPreview(source, options);
+    expect(ids(first.text)).toEqual(['track-1']);
+    expect(first.nextCursor.footprint).toBe(0);
+    expect(first.remainingAfterPage['footprint']).toBe(2);
+    expect(first.viewportTruncated).toBe(true);
+    const next = (page: typeof first) =>
+      selectBoundedPcbPreview(source, {
+        ...options,
+        cursor: page.nextCursor,
+        continuationToken: page.continuationToken
+      });
+    const second = next(first);
+    const third = next(second);
+    const fourth = next(third);
+    expect(ids(second.text)).toEqual(['track-2']);
+    expect(ids(third.text)).toEqual(['large']);
+    expect(ids(fourth.text)).toEqual(['small']);
+    expect(fourth.hasNextPage).toBe(false);
+    for (const page of [first, second, third, fourth]) {
+      expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(4096);
+      expect(page.complete).toBe(false);
+    }
+    const combined = rebuildAccumulatedPcbPreview(source, fourth);
+    expect(ids(combined.text)).toEqual([
+      'large',
+      'small',
+      'track-1',
+      'track-2'
+    ]);
+    expect(combined.nextCursor).toEqual(fourth.nextCursor);
+    expect(() => rebuildAccumulatedPcbPreview(source, fourth, 4096)).toThrow(
+      'bounded preview budget'
+    );
+    expect(() =>
+      selectBoundedPcbPreview(source + ' ', {
+        ...options,
+        cursor: first.nextCursor,
+        continuationToken: first.continuationToken
+      })
+    ).toThrow('Preview continuation is stale');
+  });
+
+  it('allows another kind to progress but never skips an oversized footprint', () => {
+    const source =
+      '(kicad_pcb (layers (0 "F.Cu" signal))' +
+      '(footprint "Too large" (layer "F.Cu") (at 1 1) (property "X" "' +
+      'x'.repeat(6000) +
+      '") (uuid "oversized"))' +
+      '(footprint "Small" (layer "F.Cu") (at 2 2) (uuid "small-after"))' +
+      '(segment (start 1 1) (end 2 2) (layer "F.Cu") (uuid "route"))' +
+      ')';
+    const options = { viewport: VIEWPORT, maxBytes: 4096 };
+    const first = selectBoundedPcbPreview(source, options);
+    expect(first.text).toContain('(uuid "route")');
+    expect(first.text).not.toContain('small-after');
+    expect(first.nextCursor.footprint).toBe(0);
+    expect(first.nextCursor.segment).toBe(1);
+    expect(first.omitted['footprint']).toBe(2);
+    const second = selectBoundedPcbPreview(source, {
+      ...options,
+      cursor: first.nextCursor,
+      continuationToken: first.continuationToken
+    });
+    expect(second.madeProgress).toBe(false);
+    expect(second.hasNextPage).toBe(true);
+    expect(second.nextCursor).toEqual(first.nextCursor);
+    expect(second.remainingAfterPage['footprint']).toBe(2);
+    expect(rebuildAccumulatedPcbPreview(source, second).text).toBe(first.text);
+  });
+
+  it('accounts for a mandatory header even when it follows large drawables', () => {
+    const source =
+      '(kicad_pcb (layers (0 "F.Cu" signal))' +
+      '(footprint "Large" (layer "F.Cu") (at 1 1) (property "X" "' +
+      'x'.repeat(3920) +
+      '"))' +
+      '(segment (start 1 1) (end 2 2) (layer "F.Cu") (uuid "route"))' +
+      '(net 0 "' +
+      'n'.repeat(1000) +
+      '"))';
+    const page = selectBoundedPcbPreview(source, {
+      viewport: VIEWPORT,
+      maxBytes: 4096
+    });
+    expect(page.text).toContain('(net 0 "' + 'n'.repeat(1000) + '")');
+    expect(page.text).toContain('(uuid "route")');
+    expect(page.nextCursor.footprint).toBe(0);
+    expect(page.included['net']).toBe(1);
+    expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(4096);
+  });
+
   it('does not advance a cursor past an oversized object and silently omit it', () => {
     const source =
       '(kicad_pcb (layers (0 "F.Cu" signal))' +
