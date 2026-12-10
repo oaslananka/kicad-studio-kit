@@ -69,6 +69,30 @@ describe('PCB layer table metadata (#1085)', () => {
     }
   });
 
+  it('rejects malformed atom quotes and semicolons that could hide nesting', () => {
+    const parse = jest.spyOn(SExpressionParser.prototype, 'parse');
+    try {
+      const nested = '('.repeat(64) + ')'.repeat(64);
+      for (const atom of [`junk"${nested}"`, `junk;${nested}\n`]) {
+        expect(
+          extractPcbLayers(`(kicad_pcb (layers (0 "F.Cu" signal ${atom})))`)
+        ).toEqual([]);
+      }
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it('compares only exact tags, including long decoy atoms', () => {
+    expect(
+      extractPcbLayers(
+        `(kicad_pcb (layers${'x'.repeat(600000)} (0 "Fake" signal)) ${table})`
+      )
+    ).toEqual(expected);
+    expect(extractPcbLayers(`(kicad_pcb_extra ${table})`)).toEqual([]);
+  });
+
   it('rejects oversized or deeply nested table input before recursive parsing', () => {
     const parse = jest.spyOn(SExpressionParser.prototype, 'parse');
     try {
@@ -80,6 +104,11 @@ describe('PCB layer table metadata (#1085)', () => {
       expect(
         extractPcbLayers(
           `(kicad_pcb (layers ${'('.repeat(10000)} ${')'.repeat(10000)}))`
+        )
+      ).toEqual([]);
+      expect(
+        extractPcbLayers(
+          `(kicad_pcb (layers ;${'x'.repeat(512 * 1024)}\n (0 "F.Cu" signal)))`
         )
       ).toEqual([]);
       expect(parse).not.toHaveBeenCalled();

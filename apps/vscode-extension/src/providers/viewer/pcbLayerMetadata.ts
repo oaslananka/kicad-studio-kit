@@ -5,13 +5,18 @@ import type { ViewerLayerInfo } from '../../types';
 // prefix budget. The board itself is never passed to the recursive parser.
 const MAX_LAYER_TABLE_LENGTH = 512 * 1024;
 
-function skipTrivia(text: string, start: number): number {
+function skipComment(text: string, start: number, limit: number): number {
   let index = start;
-  while (index < text.length) {
+  while (index < limit && text[index] !== '\n') index++;
+  return index;
+}
+
+function skipTrivia(text: string, start: number, limit: number): number {
+  let index = start;
+  while (index < limit) {
     const char = text[index]!;
     if (char === ';' || char === '#') {
-      const newline = text.indexOf('\n', index + 1);
-      index = newline < 0 ? text.length : newline + 1;
+      index = skipComment(text, index + 1, limit);
     } else if (char.trim() === '') {
       index++;
     } else {
@@ -21,18 +26,69 @@ function skipTrivia(text: string, start: number): number {
   return index;
 }
 
-function listTag(text: string, open: number): string | undefined {
-  const token = /[^\s()";#]+/y;
-  token.lastIndex = skipTrivia(text, open + 1);
-  return token.exec(text)?.[0];
+function isAtomEnd(char: string | undefined): boolean {
+  return (
+    char === undefined ||
+    char.trim() === '' ||
+    char === '(' ||
+    char === ')' ||
+    char === '#'
+  );
 }
 
-function skipQuoted(text: string, open: number): number {
-  for (let index = open + 1; index < text.length; index++) {
+function skipAtom(text: string, start: number, limit: number): number {
+  let index = start;
+  while (index < limit && !isAtomEnd(text[index])) index++;
+  return index;
+}
+
+function hasTag(text: string, open: number, tag: string): boolean {
+  const start = skipTrivia(text, open + 1, text.length);
+  return text.startsWith(tag, start) && isAtomEnd(text[start + tag.length]);
+}
+
+function skipQuoted(text: string, open: number, limit: number): number {
+  for (let index = open + 1; index < limit; index++) {
     if (text[index] === '\\') index++;
     else if (text[index] === '"') return index + 1;
   }
-  return text.length;
+  return limit;
+}
+
+/** Match the parser's token boundaries: a quote or semicolon inside an
+ * unquoted atom is not a string or comment opener. This prevents malformed
+ * atoms from hiding parentheses from the iterative depth check.
+ */
+function skipValue(text: string, start: number, limit: number): number {
+  return text[start] === '"'
+    ? skipQuoted(text, start, limit)
+    : skipAtom(text, start, limit);
+}
+
+function findListEnd(
+  text: string,
+  open: number,
+  limit: number,
+  maxDepth: number
+): number | undefined {
+  let depth = 1;
+  let index = skipTrivia(text, open + 1, limit);
+  while (index < limit) {
+    switch (text[index]) {
+      case '(':
+        if (++depth > maxDepth) return undefined;
+        index++;
+        break;
+      case ')':
+        if (--depth === 0) return index + 1;
+        index++;
+        break;
+      default:
+        index = skipValue(text, index, limit);
+    }
+    index = skipTrivia(text, index, limit);
+  }
+  return undefined;
 }
 
 /** Find only a complete direct child of the PCB root, without building a
@@ -40,38 +96,22 @@ function skipQuoted(text: string, open: number): number {
  * a truncated metadata prefix is usable, even if the rest of the board isn't.
  */
 function findLayerTable(text: string): string | undefined {
-  const root = skipTrivia(text, 0);
-  if (text[root] !== '(' || listTag(text, root) !== 'kicad_pcb')
-    return undefined;
+  const root = skipTrivia(text, 0, text.length);
+  if (text[root] !== '(' || !hasTag(text, root, 'kicad_pcb')) return undefined;
 
-  let depth = 1;
-  let start = -1;
-  let index = root + 1;
-  while (index < text.length) {
-    if (start >= 0 && index - start >= MAX_LAYER_TABLE_LENGTH) return undefined;
-    const char = text[index];
-    if (char === ';' || char === '#') {
-      index = skipTrivia(text, index);
-      continue;
-    }
-    if (char === '"') {
-      index = skipQuoted(text, index);
-      continue;
-    }
-    if (char === '(') {
-      if (depth === 1 && listTag(text, index) === 'layers') start = index;
-      depth++;
-      // Real layer entries are flat lists. Reject deeper structures before
-      // invoking the recursive parser, including malicious nested input.
-      if (start >= 0 && depth > 3) return undefined;
-    } else if (char === ')') {
-      depth--;
-      if (depth === 0) return undefined;
-      if (start >= 0 && depth === 1) {
-        return text.slice(start, index + 1);
-      }
-    }
-    index++;
+  let index = skipTrivia(text, root + 1, text.length) + 'kicad_pcb'.length;
+  index = skipTrivia(text, index, text.length);
+  while (text[index] === '(') {
+    const isTable = hasTag(text, index, 'layers');
+    const limit = isTable
+      ? Math.min(text.length, index + MAX_LAYER_TABLE_LENGTH)
+      : text.length;
+    // The table contains flat row lists. Bound both size and nesting before
+    // passing it to the existing recursive parser.
+    const end = findListEnd(text, index, limit, isTable ? 2 : Infinity);
+    if (end === undefined) return undefined;
+    if (isTable) return text.slice(index, end);
+    index = skipTrivia(text, end, text.length);
   }
   return undefined;
 }
