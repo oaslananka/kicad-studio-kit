@@ -48,6 +48,9 @@ actual KiCanvas layer model, so the legend reflects the active renderer theme
 rather than a separate, misleading hard-coded color map. An unavailable
 renderer color is shown as a neutral swatch.
 
+- The layer list comes from the complete top-level PCB layer table, regardless
+  of line breaks. Oversized-file metadata still uses the existing bounded
+  source prefix; an incomplete or invalid layer table is not guessed.
 - **All**, **None** and **Copper Only** change the selected PCB layer set.
 - Click a layer name to focus it and enter **Dim others** mode. KiCanvas draws
   the focused layer on top and dims other layers while retaining their context.

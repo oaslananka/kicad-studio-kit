@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import type { TuningProfile, ViewerLayerInfo, ViewerMetadata } from '../types';
+import type { TuningProfile, ViewerMetadata } from '../types';
 import { BaseKiCanvasEditorProvider } from './baseKiCanvasEditorProvider';
+import { extractPcbLayers } from './viewer/pcbLayerMetadata';
 
 export class PcbEditorProvider extends BaseKiCanvasEditorProvider {
   protected override readonly fileExtension = '.kicad_pcb';
@@ -12,41 +13,9 @@ export class PcbEditorProvider extends BaseKiCanvasEditorProvider {
     text: string
   ): ViewerMetadata | undefined {
     return {
-      layers: this.extractLayers(text),
+      layers: extractPcbLayers(text),
       tuningProfiles: this.extractTuningProfiles(text)
     };
-  }
-
-  private extractLayers(pcbContent: string): ViewerLayerInfo[] {
-    const layers: ViewerLayerInfo[] = [];
-    let insideLayers = false;
-
-    for (const rawLine of pcbContent.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!insideLayers) {
-        if (line.startsWith('(layers')) {
-          insideLayers = true;
-        }
-        continue;
-      }
-
-      if (line === ')') {
-        break;
-      }
-
-      const match = line.match(/\(\s*\d+\s+"([^"]+)"\s+([A-Za-z_.-]+)/);
-      if (!match?.[1]) {
-        continue;
-      }
-
-      layers.push({
-        name: match[1],
-        ...(match[2] ? { kind: match[2] } : {}),
-        visible: true
-      });
-    }
-
-    return layers;
   }
 
   private extractTuningProfiles(pcbContent: string): TuningProfile[] {
