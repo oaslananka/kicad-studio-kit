@@ -10,6 +10,13 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.21](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.20...vscode-extension-v2.7.21) (2026-12-10)
+
+
+### Bug Fixes
+
+* **kicad-studio:** preserve routing in bounded dense PCB previews ([#1080](https://github.com/oaslananka/kicad-studio-kit/issues/1080)) ([96548a8](https://github.com/oaslananka/kicad-studio-kit/commit/96548a885a85b53b67755c4767d3fe8f2664d5fb))
+
 ## [2.7.20](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.19...vscode-extension-v2.7.20) (2026-12-09)
 
 
