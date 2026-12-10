@@ -16,6 +16,13 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.24](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.23...vscode-extension-v2.7.24) (2026-12-10)
+
+
+### Bug Fixes
+
+* **kicad-studio:** preserve counter-clockwise arc endpoints ([#1091](https://github.com/oaslananka/kicad-studio-kit/issues/1091)) ([dc86786](https://github.com/oaslananka/kicad-studio-kit/commit/dc86786888da1e1a8868e09b8b1e7a5c7d0f03bd))
+
 ## [2.7.23](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.22...vscode-extension-v2.7.23) (2026-12-10)
 
 
