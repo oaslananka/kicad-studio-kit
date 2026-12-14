@@ -17,7 +17,7 @@ concurrency:
 
 env:
   # renovate: datasource=github-releases depName=aquasecurity/trivy
-  TRIVY_VERSION: v0.72.0
+  TRIVY_VERSION: v0.77.0
 
 jobs:
   security:
