@@ -29,9 +29,12 @@ const ALLOWED_MINIMUM_RELEASE_AGE_EXCLUDES = [
 const ALLOWED_TRUST_POLICY_EXCLUDES = [
   "@octokit/endpoint@9.0.6",
   "chokidar@4.0.3",
-  "semver@5.7.2 || 6.3.1",
 ];
 const REQUIRED_SECURITY_OVERRIDES = Object.freeze({
+  // GHSA-rfgr-cjwv-66j6: upgrade each affected major without crossing majors.
+  "semver@>=5.0.0 <5.7.3": "5.7.3",
+  "semver@>=6.0.0 <6.3.2": "6.3.2",
+  "semver@>=7.0.0 <7.8.6": "7.8.6",
   // GHSA-gcqx-w48m-w2h4: Jest-config only; latest deepmerge has no fix.
   "jest-config>deepmerge": "4.1.2",
   "brace-expansion@2.1.1": "2.1.7",
@@ -150,7 +153,7 @@ function validateWorkspace(errors, workspace) {
       workspace?.trustPolicyExclude,
       ALLOWED_TRUST_POLICY_EXCLUDES,
     ),
-    "pnpm-workspace.yaml trustPolicyExclude must be limited to reviewed version-scoped exceptions: @octokit/endpoint@9.0.6, chokidar@4.0.3, semver@5.7.2 || 6.3.1",
+    `pnpm-workspace.yaml trustPolicyExclude must be limited to reviewed version-scoped exceptions: ${ALLOWED_TRUST_POLICY_EXCLUDES.join(", ")}`,
   );
   for (const [selector, version] of Object.entries(
     REQUIRED_SECURITY_OVERRIDES,

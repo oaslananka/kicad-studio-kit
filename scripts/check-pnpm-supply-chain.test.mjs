@@ -238,7 +238,7 @@ test("disabled pnpm supply-chain controls fail validation", () => {
       "pnpm-workspace.yaml must set blockExoticSubdeps: true",
       "pnpm-workspace.yaml must not enable trustLockfile for public PR CI",
       MINIMUM_RELEASE_AGE_EXCLUDE_ERROR,
-      "pnpm-workspace.yaml trustPolicyExclude must be limited to reviewed version-scoped exceptions: @octokit/endpoint@9.0.6, chokidar@4.0.3, semver@5.7.2 || 6.3.1",
+      "pnpm-workspace.yaml trustPolicyExclude must be limited to reviewed version-scoped exceptions: @octokit/endpoint@9.0.6, chokidar@4.0.3",
     ]);
   } finally {
     rmSync(repoRoot, { recursive: true, force: true });
@@ -317,6 +317,41 @@ test("GHSA-gcqx-w48m-w2h4 Jest-only non-affected deepmerge pin is required", () 
     } finally {
       rmSync(repoRoot, { recursive: true, force: true });
     }
+  }
+});
+
+test("requires fixed semver versions within each affected major", () => {
+  const repoRoot = createFixture({
+    workspace: workspaceFixture((workspace) => {
+      workspace.overrides["semver@>=5.0.0 <5.7.3"] = "5.7.2";
+      delete workspace.overrides["semver@>=6.0.0 <6.3.2"];
+      workspace.overrides["semver@>=7.0.0 <7.8.6"] = "7.8.5";
+    }),
+  });
+  try {
+    assert.deepEqual(validatePnpmSupplyChain(repoRoot), [
+      "pnpm-workspace.yaml overrides must pin semver@>=5.0.0 <5.7.3 to 5.7.3",
+      "pnpm-workspace.yaml overrides must pin semver@>=6.0.0 <6.3.2 to 6.3.2",
+      "pnpm-workspace.yaml overrides must pin semver@>=7.0.0 <7.8.6 to 7.8.6",
+    ]);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test("lockfile resolves only patched SemVer releases within each major", () => {
+  const lockfile = parseYaml(
+    readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8"),
+  );
+  for (const section of ["packages", "snapshots"]) {
+    const resolved = Object.keys(lockfile[section] ?? {})
+      .filter((key) => key.startsWith("semver@"))
+      .map((key) => key.slice("semver@".length).split("(")[0]);
+    assert.deepEqual([...new Set(resolved)].sort(), [
+      "5.7.3",
+      "6.3.2",
+      "7.8.6",
+    ]);
   }
 });
 
