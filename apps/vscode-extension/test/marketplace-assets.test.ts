@@ -137,7 +137,7 @@ describe('marketplace listing assets', () => {
     expect(manifest.sourceFingerprint).toBe(
       sourceFingerprint(contract.sources)
     );
-    expect(manifest.kicadVersion).toMatch(/10\.0\.8/u);
+    expect(manifest.kicadVersion).toMatch(/^10\.0\.9$/u);
 
     for (const fileName of screenshots) {
       const relativePath = 'assets/screenshots/' + fileName;

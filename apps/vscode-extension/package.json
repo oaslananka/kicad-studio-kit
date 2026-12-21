@@ -2747,7 +2747,7 @@
     "exceljs": "4.4.0",
     "ignore": "7.0.10",
     "minimatch": "11.0.12",
-    "semver": "7.8.5"
+    "semver": "7.8.6"
   },
   "lint-staged": {
     "*.{js,cjs,mjs,ts}": [
