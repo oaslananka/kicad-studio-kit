@@ -14,12 +14,12 @@ GitHub's dependency graph and security alerts remain enabled. Renovate is the so
 
 ## Update lanes
 
-| Lane              | Source                                                                                      | Default cadence                       | Approval                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Low-risk patch    | Patch updates and lockfile maintenance                                                      | Monday before 06:00 Europe/Istanbul   | Auto-merge allowed only for configured dev-dependency patch and lockfile-maintenance PRs after required checks pass; otherwise normal review |
-| Medium-risk minor | Minor updates, build/test tooling, action digest updates, container base images             | Monday before 06:00 Europe/Istanbul   | Normal review, product checks required                                                                                                       |
-| High-risk major   | Major updates, protocol/runtime packages, VS Code API packages, security-sensitive packages | Dashboard approval before PR creation | Migration notes and compatibility review required                                                                                            |
-| Vulnerability fix | GitHub security alert consumed by Renovate                                                  | Immediate                             | No dashboard approval, security review required                                                                                              |
+| Lane              | Source                                                                                      | Default cadence                                     | Merge                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| Low-risk patch    | Patch updates and lockfile maintenance                                                      | Monday before 06:00 Europe/Istanbul                 | Auto-merge after the strict required checks pass              |
+| Medium-risk minor | Minor updates, build/test tooling, action digest updates, container base images             | Monday before 06:00 Europe/Istanbul                 | Auto-merge after the strict required checks pass              |
+| High-risk major   | Major updates, protocol/runtime packages, VS Code API packages, security-sensitive packages | Monthly, after 14 days on the registry, one PR each | Auto-merge after the strict required checks pass              |
+| Vulnerability fix | GitHub security alert consumed by Renovate                                                  | Immediate                                           | Auto-merge after the strict required checks pass              |
 
 ## Automated merge safety contract
 
@@ -29,13 +29,12 @@ retired for this repository by #720; do not reintroduce a second merge bot or
 a parallel Dependabot updater. The repository's GitHub **Allow auto-merge**
 setting and active `main-standard` strict required checks must remain enabled.
 
-Only npm **devDependency patch** updates and **lockfile maintenance** may enable
-`platformAutomerge`. They wait for the seven-day release age policy, successful
-strict main-branch status checks and resolution of review threads. GitHub
-Actions, Docker, runtime/protocol dependencies, majors and vulnerability fixes
-remain review-only, even when their dependency PR is opened automatically.
-Major versions require dashboard approval; security remediation PRs are
-created immediately without dashboard approval but still undergo review.
+Every Renovate lane enables `platformAutomerge` with squash merges. Updates wait
+for the seven-day release age policy (fourteen days for majors), successful
+strict main-branch status checks and resolution of review threads; a PR whose
+checks fail stays open for review. Node.js and pnpm majors are not opened
+automatically because they are planned runtime upgrades. Security remediation
+PRs are created immediately without dashboard approval.
 Cross-repo compatibility validates the newest signed published MCP artifact and real protocol behavior, but separately keeps the last accepted testedAgainst version in Studio's support matrix. A newly published compatible version cannot block unrelated low-risk bot PRs merely because the registry advanced; an incompatible release, broken real-pair test, missing provenance or unsupported major still fails the canary.\n\nThe bound of two commits and two PRs per hour (five concurrent PRs) is meant
 to reduce superseded CI runs. Renovate's schedule is Monday before 06:00
 Europe/Istanbul; merges occur automatically after eligible PRs pass, not on
@@ -71,10 +70,8 @@ Review the dependency dashboard once each Monday after the scheduled run finishe
 
 For each pending item:
 
-- Let configured low-risk dev-dependency patch and lockfile-maintenance PRs auto-merge only after required checks pass.
-- Manually review other low-risk patch PRs when the grouped scope is small and CI is green.
-- Review medium-risk PRs by product impact before merging.
-- Leave major updates unapproved until migration notes, release notes, and compatibility impact are known.
+- Green PRs merge on their own; look only at PRs whose required checks failed.
+- For a failing major or protocol/runtime update, read the release notes and migration notes before fixing or closing it.
 - Split mixed runtime/build-tool updates when the PR combines unrelated risk lanes.
 - Close stale update PRs when they are superseded by a newer version or repeatedly fail for the same upstream reason.
 - Recreate stale update PRs after the base branch changes, lockfiles change, or an upstream package publishes a corrected release.
@@ -173,7 +170,7 @@ Pin or hold a dependency only when the support boundary is explicit. Examples:
 
 - VS Code typings stay aligned with `engines.vscode`.
 - Node typings stay inside the Node 24 runtime declared by the workspace.
-- Protocol/runtime packages require dashboard approval because they can affect both the extension and MCP server.
+- Protocol/runtime packages carry the `compatibility` label because they can affect both the extension and MCP server; the compatibility and real-pair checks must pass before they merge.
 
 ### VS Code typings minimum policy
 

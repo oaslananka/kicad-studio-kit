@@ -65,10 +65,11 @@ function validateRenovate() {
       rules,
       (rule) =>
         arrayIncludesAll(rule.matchUpdateTypes, ["major"]) &&
-        rule.dependencyDashboardApproval === true &&
-        rule.automerge === false,
+        rule.minimumReleaseAge === "14 days" &&
+        rule.dependencyDashboardApproval !== true &&
+        rule.automerge !== false,
     ),
-    "Major dependency updates must require dashboard approval and manual review",
+    "Major dependency updates must wait 14 days and merge after the required checks pass",
   );
 
   const patchMinorSurfaces = [
@@ -107,8 +108,7 @@ function validateRenovate() {
         ]) &&
         rule.groupName === "protocol schemas" &&
         rule.semanticCommitType === "fix" &&
-        rule.semanticCommitScope === "deps" &&
-        rule.automerge === false,
+        rule.semanticCommitScope === "deps",
     ),
     "Renovate must update protocol schemas atomically across root and extension manifests",
   );

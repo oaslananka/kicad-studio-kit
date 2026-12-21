@@ -26,15 +26,6 @@ function isSingleRuleMatch(rule, key, value) {
   return values?.length === 1 && values[0] === value;
 }
 
-function isDevPatchAutomerge(rule) {
-  return (
-    isSingleRuleMatch(rule, "matchManagers", "npm") &&
-    isSingleRuleMatch(rule, "matchDepTypes", "devDependencies") &&
-    isSingleRuleMatch(rule, "matchUpdateTypes", "patch") &&
-    rule.automerge === true
-  );
-}
-
 function isProtectedSquashLane(lane) {
   return (
     lane?.automergeType === "pr" &&
@@ -44,13 +35,9 @@ function isProtectedSquashLane(lane) {
 }
 
 function validateGlobalAutomergePolicy(renovate, errors) {
-  if (
-    renovate.automerge !== false ||
-    renovate.platformAutomerge !== false ||
-    renovate.automergeType !== "pr"
-  ) {
+  if (renovate.automerge !== true || !isProtectedSquashLane(renovate)) {
     errors.push(
-      "Renovate must not enable global automerge or direct branch merging",
+      "Renovate must merge green updates through protected GitHub squash auto-merge",
     );
   }
   if (
@@ -70,43 +57,39 @@ function validateGlobalAutomergePolicy(renovate, errors) {
   }
 }
 
-function validateProtectedAutomergeLanes(renovate, errors) {
-  const devPatch = renovate.packageRules?.filter(isDevPatchAutomerge) ?? [];
+function validateReviewFreeLanes(renovate, errors) {
   const lockfile = renovate.lockFileMaintenance;
   if (
-    devPatch.length !== 1 ||
-    !isProtectedSquashLane(devPatch[0]) ||
     lockfile?.enabled !== true ||
     lockfile?.automerge !== true ||
     !isProtectedSquashLane(lockfile)
   ) {
-    errors.push(
-      "Only protected squash-merged dev patch and lockfile lanes may automerge",
-    );
+    errors.push("Lockfile maintenance must merge through protected squash PRs");
   }
   for (const rule of renovate.packageRules ?? []) {
-    if (rule.automerge === true && !devPatch.includes(rule)) {
+    if (rule.dependencyDashboardApproval === true || rule.automerge === false) {
       errors.push(
-        "Unexpected automatic merge rule outside safe dev patch lane",
+        "No Renovate rule may hold green updates for manual approval: " +
+          (rule.description ?? JSON.stringify(rule)),
       );
     }
   }
-  const majorRule = renovate.packageRules?.find((rule) =>
-    isSingleRuleMatch(rule, "matchUpdateTypes", "major"),
+  const majorRule = renovate.packageRules?.find(
+    (rule) =>
+      isSingleRuleMatch(rule, "matchUpdateTypes", "major") &&
+      !rule.matchPackageNames &&
+      !rule.matchDepNames,
   );
-  if (
-    majorRule?.dependencyDashboardApproval !== true ||
-    majorRule?.automerge !== false
-  ) {
-    errors.push("Major upgrades must remain dashboard-gated and review-only");
+  if (majorRule?.minimumReleaseAge !== "14 days" || !majorRule?.schedule?.length) {
+    errors.push("Major upgrades must wait 14 days and follow the monthly schedule");
   }
 }
 
 function validateRenovateAutoMerge(renovate, errors) {
-  // Renovate is the only updater; GitHub protected squash PRs are the
-  // only merger. Runtime, major and workflow updates remain reviewed.
+  // Renovate is the only updater; GitHub protected squash PRs are the only
+  // merger. Every lane merges once the strict required checks pass.
   validateGlobalAutomergePolicy(renovate, errors);
-  validateProtectedAutomergeLanes(renovate, errors);
+  validateReviewFreeLanes(renovate, errors);
 }
 
 export function validateDependencyAutomationPolicy(root = repoRoot) {

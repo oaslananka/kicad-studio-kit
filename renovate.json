@@ -15,7 +15,10 @@
   "dependencyDashboard": {
     "enabled": true,
     "title": "Dependency Dashboard",
-    "labels": ["dependencies", "dependency-lifecycle"]
+    "labels": [
+      "dependencies",
+      "dependency-lifecycle"
+    ]
   },
   "schedule": [
     "before 6am on monday"
@@ -36,19 +39,21 @@
   "rangeStrategy": "pin",
   "separateMajorMinor": true,
   "separateMinorPatch": false,
-  "prCreation": "not-pending",
+  "prCreation": "immediate",
   "packageRules": [
     {
-      "description": "Major updates require explicit dashboard approval and migration notes.",
+      "description": "Major updates open once a month, one PR each, after fourteen days on the registry; they merge when the required checks pass.",
       "matchUpdateTypes": [
         "major"
       ],
-      "dependencyDashboardApproval": true,
-      "automerge": false,
       "addLabels": [
         "risk:high"
       ],
-      "prPriority": 5
+      "prPriority": 5,
+      "schedule": [
+        "* 3-6 1 * *"
+      ],
+      "minimumReleaseAge": "14 days"
     },
     {
       "description": "Patch updates are the default low-risk maintenance lane.",
@@ -61,11 +66,10 @@
       "prPriority": 1
     },
     {
-      "description": "Minor updates need normal review and product-specific checks.",
+      "description": "Minor updates run the product-specific checks before they merge.",
       "matchUpdateTypes": [
         "minor"
       ],
-      "automerge": false,
       "addLabels": [
         "risk:medium"
       ],
@@ -172,7 +176,6 @@
       "groupName": "protocol schemas",
       "semanticCommitType": "fix",
       "semanticCommitScope": "deps",
-      "automerge": false,
       "addLabels": [
         "compatibility",
         "risk:high",
@@ -182,15 +185,13 @@
       "prPriority": 7
     },
     {
-      "description": "Protocol and runtime-surface updates require compatibility review.",
+      "description": "Protocol and runtime-surface updates carry compatibility labels; the snapshot, compatibility and real-pair checks must pass before they merge.",
       "matchPackageNames": [
         "mcp",
         "@modelcontextprotocol/sdk",
         "semver",
         "@types/vscode"
       ],
-      "dependencyDashboardApproval": true,
-      "automerge": false,
       "addLabels": [
         "compatibility",
         "risk:high"
@@ -208,8 +209,6 @@
         "ci",
         "risk:medium"
       ],
-      "dependencyDashboardApproval": true,
-      "automerge": false,
       "prPriority": 3
     },
     {
@@ -236,8 +235,6 @@
         "ci",
         "risk:medium"
       ],
-      "dependencyDashboardApproval": true,
-      "automerge": false,
       "prPriority": 4
     },
     {
@@ -289,6 +286,17 @@
       "minimumReleaseAge": "7 days",
       "internalChecksFilter": "strict",
       "minimumReleaseAgeBehaviour": "timestamp-required"
+    },
+    {
+      "description": "Node.js and pnpm majors are planned runtime upgrades, not automatic ones.",
+      "matchDepNames": [
+        "node",
+        "pnpm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ],
   "vulnerabilityAlerts": {
@@ -364,7 +372,8 @@
       "versioningTemplate": "pep440"
     }
   ],
-  "automerge": false,
+  "automerge": true,
   "automergeType": "pr",
-  "platformAutomerge": false
+  "platformAutomerge": true,
+  "automergeStrategy": "squash"
 }
