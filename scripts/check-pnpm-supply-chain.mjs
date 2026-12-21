@@ -58,7 +58,7 @@ const REQUIRED_SECURITY_OVERRIDES = Object.freeze({
   zod: "4.6.7",
   "@vitest/mocker": "4.1.12",
   "follow-redirects": "1.16.2",
-  vite: "6.4.5",
+  vite: "6.4.6",
   "markdown-it": "14.3.3",
 });
 const FORBIDDEN_PNPM_SETTINGS = [
@@ -202,11 +202,15 @@ function validateRenovate(errors, renovate) {
   const packageRules = Array.isArray(renovate?.packageRules)
     ? renovate.packageRules
     : [];
+  // The monthly major lane has its own 14-day age; only npm datasource
+  // rules must mirror pnpm's seven-day maturity gate.
   const maturityRules = packageRules.filter(
     (rule) =>
       typeof rule === "object" &&
       rule !== null &&
-      Object.hasOwn(rule, "minimumReleaseAge"),
+      Object.hasOwn(rule, "minimumReleaseAge") &&
+      Array.isArray(rule.matchDatasources) &&
+      rule.matchDatasources.includes("npm"),
   );
   const hasCanonicalNpmRule =
     maturityRules.length === 1 &&
