@@ -130,14 +130,12 @@ test("Renovate owns every repository uv pin surface", () => {
       rule.matchManagers?.includes("custom.regex") &&
       rule.matchPackageNames?.includes("astral-sh/uv") &&
       rule.groupName === "repository uv toolchain" &&
-      rule.semanticCommitScope === "repo" &&
-      rule.dependencyDashboardApproval === true &&
-      rule.automerge === false,
+      rule.semanticCommitScope === "repo",
   );
   assert.equal(
     atomicUpdateRule,
     true,
-    "the uv custom manager must produce one manually reviewed repository-scoped PR",
+    "the uv custom manager must produce one repository-scoped PR",
   );
 
   for (const relativePath of UV_PIN_SURFACES) {

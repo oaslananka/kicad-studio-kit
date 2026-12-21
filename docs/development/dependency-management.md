@@ -8,7 +8,7 @@ This repository uses pnpm. Do not introduce npm, yarn, or another package manage
 
 - Renovate manages dependency update PRs and dependency dashboard workflows.
 - GitHub-native dependency alerts and update configuration are retained for GitHub Actions security updates and native alerts.
-- Major updates require dashboard approval and manual review.
+- Every update lane merges through protected GitHub auto-merge once the strict required checks pass. Majors open monthly after fourteen days on the registry.
 - Runtime dependencies are reviewed separately from build/test dependencies.
 
 ## Lockfile policy
@@ -17,7 +17,7 @@ Use frozen lockfile installs in CI and release workflows. Commit lockfile change
 
 ## Security policy
 
-Security updates should be prioritized by exploitability, affected runtime surface, and availability of safe patched versions. Do not auto-merge high-risk runtime dependency updates without review.
+Security updates should be prioritized by exploitability, affected runtime surface, and availability of safe patched versions. A security or runtime update whose required checks fail stays open for review.
 
 ## Evidence
 

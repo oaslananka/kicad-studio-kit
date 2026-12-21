@@ -198,67 +198,99 @@ test("GitHub auto-merge scope is protected, bounded and squash-only", () => {
     const policy = JSON.parse(
       readFileSync(path.join(root, "renovate.json"), "utf8"),
     );
-    assert.equal(policy.automerge, false);
-    assert.equal(policy.platformAutomerge, false);
+    assert.equal(policy.automerge, true);
+    assert.equal(policy.platformAutomerge, true);
+    assert.equal(policy.automergeStrategy, "squash");
     assert.equal(policy.commitHourlyLimit, 2);
     assert.deepEqual(validateDependencyAutomationPolicy(root), []);
   });
 });
 
-test("global auto-merge or unlimited commits are rejected", () => {
+test("branch merging or unlimited commits are rejected", () => {
   usingFixture((root) => {
     mutateJson(root, "renovate.json", (config) => {
-      config.automerge = true;
+      config.automergeType = "branch";
       config.commitHourlyLimit = 99;
     });
     const errors = validateDependencyAutomationPolicy(root);
-    assert.ok(errors.some((error) => error.includes("global automerge")));
+    assert.ok(errors.some((error) => error.includes("protected GitHub squash auto-merge")));
     assert.ok(errors.some((error) => error.includes("frequency/concurrency")));
   });
 });
 
-test("renovate safe merge rules cannot widen to runtime, minor or major", () => {
+test("turning global auto-merge off is rejected", () => {
   usingFixture((root) => {
     mutateJson(root, "renovate.json", (config) => {
-      const rule = config.packageRules.find((item) => item.automerge === true);
-      rule.matchDepTypes = ["dependencies"];
-      rule.matchUpdateTypes = ["minor", "patch"];
+      config.automerge = false;
     });
     assert.ok(
       validateDependencyAutomationPolicy(root).some((error) =>
-        error.includes("Only protected squash-merged"),
+        error.includes("protected GitHub squash auto-merge"),
       ),
     );
   });
 });
 
-test("actions or runtime updates cannot silently turn on automerge", () => {
+test("dashboard approval cannot hold green updates again", () => {
   usingFixture((root) => {
     mutateJson(root, "renovate.json", (config) => {
       config.packageRules.push({
         matchManagers: ["github-actions"],
-        matchUpdateTypes: ["patch"],
-        automerge: true,
+        dependencyDashboardApproval: true,
       });
     });
     assert.ok(
       validateDependencyAutomationPolicy(root).some((error) =>
-        error.includes("Unexpected automatic merge"),
+        error.includes("manual approval"),
       ),
     );
   });
 });
 
-test("dev patch and lockfile automerge must use protected squash PRs", () => {
+test("a review-only automerge=false lane is rejected", () => {
   usingFixture((root) => {
     mutateJson(root, "renovate.json", (config) => {
-      const rule = config.packageRules.find((item) => item.automerge === true);
-      rule.automergeType = "branch";
+      config.packageRules.push({
+        matchUpdateTypes: ["minor"],
+        automerge: false,
+      });
+    });
+    assert.ok(
+      validateDependencyAutomationPolicy(root).some((error) =>
+        error.includes("manual approval"),
+      ),
+    );
+  });
+});
+
+test("major upgrades keep the 14-day wait", () => {
+  usingFixture((root) => {
+    mutateJson(root, "renovate.json", (config) => {
+      const rule = config.packageRules.find(
+        (item) =>
+          item.matchUpdateTypes?.length === 1 &&
+          item.matchUpdateTypes[0] === "major" &&
+          !item.matchPackageNames &&
+          !item.matchDepNames,
+      );
+      delete rule.minimumReleaseAge;
+    });
+    assert.ok(
+      validateDependencyAutomationPolicy(root).some((error) =>
+        error.includes("14 days"),
+      ),
+    );
+  });
+});
+
+test("lockfile maintenance must use protected squash PRs", () => {
+  usingFixture((root) => {
+    mutateJson(root, "renovate.json", (config) => {
       config.lockFileMaintenance.platformAutomerge = false;
     });
     assert.ok(
       validateDependencyAutomationPolicy(root).some((error) =>
-        error.includes("Only protected squash-merged"),
+        error.includes("Lockfile maintenance"),
       ),
     );
   });
