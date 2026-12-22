@@ -146,4 +146,34 @@ describe('inspectPcbPadstackGeometry (#1093)', () => {
         .requiresNativePreview
     ).toBe(false);
   });
+
+  it('summarizes overflow layers, flags duplicate modes and truncated vias, and reads unquoted copper layers', () => {
+    const manyLayers = Array.from(
+      { length: 10 },
+      (_, idx) => `(layer "In${idx + 1}.Cu" (shape circle) (size 1 1))`
+    ).join(' ');
+    const overflowBoard = `(kicad_pcb (version 20260201)
+      (footprint "U1"
+        (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.4) (layers "*.Cu")
+          (padstack (mode custom) ${manyLayers}))))`;
+    const overflowResult = inspectPcbPadstackGeometry(overflowBoard);
+    expect(overflowResult.affectedLayers).toHaveLength(10);
+    expect(overflowResult.summary).toContain('(+2 more)');
+
+    const duplicateModeBoard = `(kicad_pcb (version 20260201)
+      (via (at 0 0) (padstack (mode custom) (mode front_inner_back))))`;
+    expect(inspectPcbPadstackGeometry(duplicateModeBoard).malformedCount).toBe(
+      1
+    );
+
+    const unquotedLayersBoard = `(kicad_pcb (version 20260201)
+      (via (at 0 0) (size 0.8) (drill 0.4) (layers F.Cu B.Cu)
+        (padstack (mode front_inner_back))))`;
+    expect(
+      inspectPcbPadstackGeometry(unquotedLayersBoard).affectedLayers
+    ).toEqual(['B.Cu', 'F.Cu']);
+
+    const truncatedVia = `(kicad_pcb (version 20260201) (via (at 0 0) (padstack (mode custom`;
+    expect(inspectPcbPadstackGeometry(truncatedVia).malformedCount).toBe(1);
+  });
 });

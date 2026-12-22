@@ -11,7 +11,7 @@ function skipComment(text: string, start: number, limit: number): number {
   return index;
 }
 
-function skipTrivia(text: string, start: number, limit: number): number {
+export function skipTrivia(text: string, start: number, limit: number): number {
   let index = start;
   while (index < limit) {
     const char = text[index]!;
@@ -36,7 +36,7 @@ function isAtomEnd(char: string | undefined): boolean {
   );
 }
 
-function skipAtom(text: string, start: number, limit: number): number {
+export function skipAtom(text: string, start: number, limit: number): number {
   let index = start;
   while (index < limit && !isAtomEnd(text[index])) index++;
   return index;
@@ -65,7 +65,7 @@ function skipValue(text: string, start: number, limit: number): number {
     : skipAtom(text, start, limit);
 }
 
-function findListEnd(
+export function findListEnd(
   text: string,
   open: number,
   limit: number,

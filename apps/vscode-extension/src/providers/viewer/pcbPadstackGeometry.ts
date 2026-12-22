@@ -1,4 +1,5 @@
 import type { ViewerPadstackLimitation, ViewerPadstackMode } from '../../types';
+import { findListEnd, skipAtom, skipTrivia } from './pcbLayerMetadata';
 
 export type PadstackMode = ViewerPadstackMode;
 export type PcbPadstackLimitation = ViewerPadstackLimitation;
@@ -6,6 +7,7 @@ export type PcbPadstackLimitation = ViewerPadstackLimitation;
 const MAX_SCAN_DEPTH = 32;
 const MAX_PADSTACK_DEPTH = 16;
 const MAX_SUMMARY_LAYERS = 8;
+const COPPER_LAYER_PATTERN = /^(?:F|B|In\d+|\*)\.Cu$/i;
 
 type PadstackKind = 'pad' | 'via';
 
@@ -22,42 +24,23 @@ interface ParsedPadstack {
   layerOverrides: string[];
 }
 
-function skipComment(text: string, start: number, limit: number): number {
-  let index = start;
-  while (index < limit && text[index] !== '\n') index++;
-  return index;
+interface PadstackParseState {
+  mode?: 'normal' | PadstackMode;
+  sawMode: boolean;
+  layerOverrides: string[];
 }
 
-function skipTrivia(text: string, start: number, limit: number): number {
-  let index = start;
-  while (index < limit) {
-    const char = text[index]!;
-    if (char === ';' || char === '#') {
-      index = skipComment(text, index + 1, limit);
-    } else if (char.trim() === '') {
-      index++;
-    } else {
-      break;
-    }
-  }
-  return index;
+interface PadstackAccumulator {
+  padCount: number;
+  viaCount: number;
+  malformedCount: number;
+  padModes: Set<PadstackMode>;
+  viaModes: Set<PadstackMode>;
+  affectedLayers: Set<string>;
 }
 
-function isAtomEnd(char: string | undefined): boolean {
-  return (
-    char === undefined ||
-    char.trim() === '' ||
-    char === '(' ||
-    char === ')' ||
-    char === '#' ||
-    char === ';'
-  );
-}
-
-function skipAtom(text: string, start: number, limit: number): number {
-  let index = start;
-  while (index < limit && !isAtomEnd(text[index])) index++;
-  return index;
+function compareText(a: string, b: string): number {
+  return a.localeCompare(b, 'en');
 }
 
 function skipQuoted(
@@ -117,36 +100,6 @@ function readTag(
   return { tag: text.slice(start, end), next: end };
 }
 
-function findListEnd(
-  text: string,
-  open: number,
-  limit: number,
-  maxDepth: number
-): number | undefined {
-  let depth = 1;
-  let index = skipTrivia(text, open + 1, limit);
-  while (index < limit) {
-    const char = text[index];
-    if (char === '(') {
-      if (++depth > maxDepth) return undefined;
-      index++;
-    } else if (char === ')') {
-      if (--depth === 0) return index + 1;
-      index++;
-    } else if (char === '"') {
-      const next = skipQuoted(text, index, limit);
-      if (next === undefined) return undefined;
-      index = next;
-    } else {
-      const next = skipAtom(text, index, limit);
-      if (next === index) return undefined;
-      index = next;
-    }
-    index = skipTrivia(text, index, limit);
-  }
-  return undefined;
-}
-
 function readListSpan(
   text: string,
   open: number,
@@ -158,12 +111,45 @@ function readListSpan(
   return { start: open, end, bodyStart: open + 1, bodyEnd: end - 1 };
 }
 
+function skipSexpToken(
+  text: string,
+  index: number,
+  limit: number,
+  maxDepth: number
+): number | undefined {
+  const char = text[index];
+  if (char === '(') return findListEnd(text, index, limit, maxDepth);
+  if (char === '"') return skipQuoted(text, index, limit);
+  const next = skipAtom(text, index, limit);
+  return next === index ? undefined : next;
+}
+
+function visitChildLists(
+  text: string,
+  bodyStart: number,
+  bodyEnd: number,
+  onList: (
+    open: number,
+    tagInfo: { tag: string; next: number } | undefined
+  ) => number | undefined
+): void {
+  let cursor = skipTrivia(text, bodyStart, bodyEnd);
+  while (cursor < bodyEnd && text[cursor] !== ')') {
+    const next =
+      text[cursor] === '('
+        ? onList(cursor, readTag(text, cursor, bodyEnd))
+        : skipSexpToken(text, cursor, bodyEnd, MAX_SCAN_DEPTH);
+    if (next === undefined) return;
+    cursor = skipTrivia(text, next, bodyEnd);
+  }
+}
+
 function parseModeChild(
   text: string,
   span: ListSpan
 ): 'normal' | PadstackMode | undefined {
   const tagInfo = readTag(text, span.start, span.end);
-  if (!tagInfo || tagInfo.tag !== 'mode') return undefined;
+  if (tagInfo?.tag !== 'mode') return undefined;
   const valueStart = skipTrivia(text, tagInfo.next, span.bodyEnd);
   if (
     valueStart >= span.bodyEnd ||
@@ -188,7 +174,7 @@ function parseLayerOverrideChild(
   span: ListSpan
 ): string | undefined {
   const tagInfo = readTag(text, span.start, span.end);
-  if (!tagInfo || tagInfo.tag !== 'layer') return undefined;
+  if (tagInfo?.tag !== 'layer') return undefined;
   const valueStart = skipTrivia(text, tagInfo.next, span.bodyEnd);
   if (valueStart >= span.bodyEnd || text[valueStart] !== '"') {
     return undefined;
@@ -200,30 +186,48 @@ function parseLayerOverrideChild(
   return parsed.value.trim();
 }
 
+function applyPadstackChild(
+  text: string,
+  childSpan: ListSpan,
+  state: PadstackParseState
+): boolean {
+  const childTag = readTag(text, childSpan.start, childSpan.end);
+  if (!childTag) return false;
+  if (childTag.tag === 'mode') {
+    if (state.sawMode) return false;
+    state.sawMode = true;
+    const parsedMode = parseModeChild(text, childSpan);
+    if (!parsedMode) return false;
+    state.mode = parsedMode;
+    return true;
+  }
+  if (childTag.tag === 'layer') {
+    const layerName = parseLayerOverrideChild(text, childSpan);
+    if (!layerName) return false;
+    state.layerOverrides.push(layerName);
+  }
+  return true;
+}
+
 function parsePadstack(
   text: string,
   open: number,
   limit: number
 ): ParsedPadstack {
   const span = readListSpan(text, open, limit, MAX_PADSTACK_DEPTH);
-  if (!span) {
-    return { malformed: true, layerOverrides: [] };
-  }
-  const tagInfo = readTag(text, span.start, span.end);
-  if (!tagInfo || tagInfo.tag !== 'padstack') {
+  const tagInfo = span ? readTag(text, span.start, span.end) : undefined;
+  if (!span || tagInfo?.tag !== 'padstack') {
     return { malformed: true, layerOverrides: [] };
   }
 
   let index = skipTrivia(text, tagInfo.next, span.bodyEnd);
-  let mode: 'normal' | PadstackMode | undefined;
-  let sawMode = false;
   let sawAnyChild = false;
-  const layerOverrides: string[] = [];
+  const state: PadstackParseState = { sawMode: false, layerOverrides: [] };
 
   while (index < span.bodyEnd) {
     sawAnyChild = true;
     if (text[index] !== '(') {
-      return { malformed: true, layerOverrides };
+      return { malformed: true, layerOverrides: state.layerOverrides };
     }
     const childSpan = readListSpan(
       text,
@@ -231,29 +235,8 @@ function parsePadstack(
       span.bodyEnd,
       MAX_PADSTACK_DEPTH
     );
-    if (!childSpan) {
-      return { malformed: true, layerOverrides };
-    }
-    const childTag = readTag(text, childSpan.start, childSpan.end);
-    if (!childTag) {
-      return { malformed: true, layerOverrides };
-    }
-    if (childTag.tag === 'mode') {
-      if (sawMode) {
-        return { malformed: true, layerOverrides };
-      }
-      sawMode = true;
-      const parsedMode = parseModeChild(text, childSpan);
-      if (!parsedMode) {
-        return { malformed: true, layerOverrides };
-      }
-      mode = parsedMode;
-    } else if (childTag.tag === 'layer') {
-      const layerName = parseLayerOverrideChild(text, childSpan);
-      if (!layerName) {
-        return { malformed: true, layerOverrides };
-      }
-      layerOverrides.push(layerName);
+    if (!childSpan || !applyPadstackChild(text, childSpan, state)) {
+      return { malformed: true, layerOverrides: state.layerOverrides };
     }
     index = skipTrivia(text, childSpan.end, span.bodyEnd);
   }
@@ -264,9 +247,50 @@ function parsePadstack(
 
   return {
     malformed: false,
-    ...(mode ? { mode } : {}),
-    layerOverrides
+    ...(state.mode ? { mode: state.mode } : {}),
+    layerOverrides: state.layerOverrides
   };
+}
+
+function readCopperLayerToken(
+  text: string,
+  cursor: number,
+  bodyEnd: number,
+  layers: string[]
+): number | undefined {
+  const char = text[cursor];
+  if (char === '"') {
+    const quoted = readQuotedString(text, cursor, bodyEnd);
+    if (!quoted) return undefined;
+    if (COPPER_LAYER_PATTERN.test(quoted.value)) {
+      layers.push(quoted.value);
+    }
+    return quoted.next;
+  }
+  if (char === '(') {
+    return findListEnd(text, cursor, bodyEnd, MAX_SCAN_DEPTH);
+  }
+  const atomEnd = skipAtom(text, cursor, bodyEnd);
+  if (atomEnd === cursor) return undefined;
+  const atom = text.slice(cursor, atomEnd);
+  if (COPPER_LAYER_PATTERN.test(atom)) {
+    layers.push(atom);
+  }
+  return atomEnd;
+}
+
+function collectCopperLayersFromList(
+  text: string,
+  bodyStart: number,
+  bodyEnd: number,
+  layers: string[]
+): void {
+  let cursor = skipTrivia(text, bodyStart, bodyEnd);
+  while (cursor < bodyEnd) {
+    const next = readCopperLayerToken(text, cursor, bodyEnd, layers);
+    if (next === undefined) return;
+    cursor = skipTrivia(text, next, bodyEnd);
+  }
 }
 
 function collectParentCopperLayers(
@@ -275,55 +299,14 @@ function collectParentCopperLayers(
   bodyEnd: number
 ): string[] {
   const layers: string[] = [];
-  let index = skipTrivia(text, bodyStart, bodyEnd);
-  while (index < bodyEnd) {
-    if (text[index] === '(') {
-      const span = readListSpan(text, index, bodyEnd, MAX_SCAN_DEPTH);
-      if (!span) break;
-      const tagInfo = readTag(text, span.start, span.end);
-      if (tagInfo?.tag === 'layers') {
-        let cursor = skipTrivia(text, tagInfo.next, span.bodyEnd);
-        while (cursor < span.bodyEnd) {
-          if (text[cursor] === '"') {
-            const quoted = readQuotedString(text, cursor, span.bodyEnd);
-            if (!quoted) break;
-            if (/^(?:F|B|In\d+|\*)\.Cu$/i.test(quoted.value)) {
-              layers.push(quoted.value);
-            }
-            cursor = quoted.next;
-          } else if (text[cursor] === '(') {
-            const nestedEnd = findListEnd(
-              text,
-              cursor,
-              span.bodyEnd,
-              MAX_SCAN_DEPTH
-            );
-            if (nestedEnd === undefined) break;
-            cursor = nestedEnd;
-          } else {
-            const atomEnd = skipAtom(text, cursor, span.bodyEnd);
-            if (atomEnd === cursor) break;
-            const atom = text.slice(cursor, atomEnd);
-            if (/^(?:F|B|In\d+|\*)\.Cu$/i.test(atom)) {
-              layers.push(atom);
-            }
-            cursor = atomEnd;
-          }
-          cursor = skipTrivia(text, cursor, span.bodyEnd);
-        }
-      }
-      index = span.end;
-    } else if (text[index] === '"') {
-      const next = skipQuoted(text, index, bodyEnd);
-      if (next === undefined) break;
-      index = next;
-    } else {
-      const next = skipAtom(text, index, bodyEnd);
-      if (next === index) break;
-      index = next;
+  visitChildLists(text, bodyStart, bodyEnd, (open, tagInfo) => {
+    const span = readListSpan(text, open, bodyEnd, MAX_SCAN_DEPTH);
+    if (!span) return undefined;
+    if (tagInfo?.tag === 'layers') {
+      collectCopperLayersFromList(text, tagInfo.next, span.bodyEnd, layers);
     }
-    index = skipTrivia(text, index, bodyEnd);
-  }
+    return span.end;
+  });
   return layers;
 }
 
@@ -340,6 +323,25 @@ function emptyLimitation(): PcbPadstackLimitation {
   };
 }
 
+function formatOwnerFinding(
+  count: number,
+  singular: string,
+  plural: string,
+  modes: PadstackMode[]
+): string {
+  const noun = count === 1 ? singular : plural;
+  const modeLabel = modes.length ? ` (${modes.join(', ')})` : '';
+  return `${count} ${noun} with layer-dependent padstack geometry${modeLabel}`;
+}
+
+function formatAffectedLayersSuffix(affectedLayers: string[]): string {
+  if (affectedLayers.length === 0) return '';
+  const visible = affectedLayers.slice(0, MAX_SUMMARY_LAYERS);
+  const remaining = affectedLayers.length - visible.length;
+  const overflow = remaining > 0 ? ` (+${remaining} more)` : '';
+  return ` Affected layers: ${visible.join(', ')}${overflow}.`;
+}
+
 export function formatPadstackLimitationReason(
   inspection: Omit<PcbPadstackLimitation, 'summary'>
 ): string {
@@ -349,39 +351,137 @@ export function formatPadstackLimitationReason(
 
   const findings: string[] = [];
   if (inspection.padCount > 0) {
-    const modeLabel = inspection.padModes.length
-      ? ` (${inspection.padModes.join(', ')})`
-      : '';
     findings.push(
-      `${inspection.padCount} pad${inspection.padCount === 1 ? '' : 's'} with layer-dependent padstack geometry${modeLabel}`
+      formatOwnerFinding(
+        inspection.padCount,
+        'pad',
+        'pads',
+        inspection.padModes
+      )
     );
   }
   if (inspection.viaCount > 0) {
-    const modeLabel = inspection.viaModes.length
-      ? ` (${inspection.viaModes.join(', ')})`
-      : '';
     findings.push(
-      `${inspection.viaCount} via${inspection.viaCount === 1 ? '' : 's'} with layer-dependent padstack geometry${modeLabel}`
+      formatOwnerFinding(
+        inspection.viaCount,
+        'via',
+        'vias',
+        inspection.viaModes
+      )
     );
   }
   if (inspection.malformedCount > 0) {
+    const noun = inspection.malformedCount === 1 ? 'definition' : 'definitions';
     findings.push(
-      `${inspection.malformedCount} malformed or incomplete padstack definition${inspection.malformedCount === 1 ? '' : 's'}`
+      `${inspection.malformedCount} malformed or incomplete padstack ${noun}`
     );
   }
 
-  let layerSuffix = '';
-  if (inspection.affectedLayers.length > 0) {
-    const visible = inspection.affectedLayers.slice(0, MAX_SUMMARY_LAYERS);
-    const remaining = inspection.affectedLayers.length - visible.length;
-    layerSuffix = ` Affected layers: ${visible.join(', ')}${remaining > 0 ? ` (+${remaining} more)` : ''}.`;
-  }
-
+  const layerSuffix = formatAffectedLayersSuffix(inspection.affectedLayers);
   return (
     `Detected ${findings.join('; ')}.${layerSuffix} ` +
     'Bundled KiCanvas ignores per-layer padstack geometry and would show misleading copper shapes. ' +
     'Select a copper layer in the sidebar and click Inspect native layer (KiCad CLI) or open the board in KiCad.'
   );
+}
+
+function recordValidPadstack(
+  kind: PadstackKind,
+  parsed: ParsedPadstack,
+  text: string,
+  bodyStart: number,
+  bodyEnd: number,
+  acc: PadstackAccumulator
+): void {
+  const isLayerDependent =
+    parsed.mode === 'custom' ||
+    parsed.mode === 'front_inner_back' ||
+    parsed.layerOverrides.length > 0;
+  if (!isLayerDependent) return;
+
+  const recordedMode: PadstackMode =
+    parsed.mode === 'front_inner_back' ? 'front_inner_back' : 'custom';
+  if (kind === 'pad') {
+    acc.padCount++;
+    acc.padModes.add(recordedMode);
+  } else {
+    acc.viaCount++;
+    acc.viaModes.add(recordedMode);
+  }
+
+  const layers =
+    parsed.layerOverrides.length > 0
+      ? parsed.layerOverrides
+      : collectParentCopperLayers(text, bodyStart, bodyEnd);
+  for (const layer of layers) {
+    acc.affectedLayers.add(layer);
+  }
+}
+
+function inspectOwnerPadstacks(
+  text: string,
+  kind: PadstackKind,
+  bodyStart: number,
+  bodyEnd: number,
+  acc: PadstackAccumulator
+): void {
+  visitChildLists(text, bodyStart, bodyEnd, (cursor, tagInfo) => {
+    if (tagInfo?.tag !== 'padstack') {
+      return findListEnd(text, cursor, bodyEnd, MAX_SCAN_DEPTH);
+    }
+    const parsed = parsePadstack(text, cursor, bodyEnd);
+    if (parsed.malformed) {
+      acc.malformedCount++;
+      return findListEnd(text, cursor, bodyEnd, MAX_SCAN_DEPTH);
+    }
+    recordValidPadstack(kind, parsed, text, bodyStart, bodyEnd, acc);
+    return findListEnd(text, cursor, bodyEnd, MAX_PADSTACK_DEPTH);
+  });
+}
+
+function inspectFootprintPads(
+  text: string,
+  bodyStart: number,
+  bodyEnd: number,
+  acc: PadstackAccumulator
+): void {
+  visitChildLists(text, bodyStart, bodyEnd, (fpCursor, padTag) => {
+    if (padTag?.tag !== 'pad') {
+      return findListEnd(text, fpCursor, bodyEnd, MAX_SCAN_DEPTH);
+    }
+    const padSpan = readListSpan(text, fpCursor, bodyEnd, MAX_SCAN_DEPTH);
+    if (!padSpan) {
+      if (text.slice(fpCursor, bodyEnd).includes('(padstack')) {
+        acc.malformedCount++;
+      }
+      return undefined;
+    }
+    inspectOwnerPadstacks(text, 'pad', padTag.next, padSpan.bodyEnd, acc);
+    return padSpan.end;
+  });
+}
+
+function inspectTopLevelNode(
+  text: string,
+  open: number,
+  tagInfo: { tag: string; next: number } | undefined,
+  acc: PadstackAccumulator
+): number | undefined {
+  if (!tagInfo) return undefined;
+  if (tagInfo.tag === 'via' || tagInfo.tag === 'footprint') {
+    const span = readListSpan(text, open, text.length, MAX_SCAN_DEPTH);
+    if (!span) {
+      if (text.slice(open).includes('(padstack')) acc.malformedCount++;
+      return undefined;
+    }
+    if (tagInfo.tag === 'via') {
+      inspectOwnerPadstacks(text, 'via', tagInfo.next, span.bodyEnd, acc);
+    } else {
+      inspectFootprintPads(text, tagInfo.next, span.bodyEnd, acc);
+    }
+    return span.end;
+  }
+  return findListEnd(text, open, text.length, MAX_SCAN_DEPTH);
 }
 
 /** Inspect direct footprint pads and board vias for layer-dependent or
@@ -396,181 +496,30 @@ export function inspectPcbPadstackGeometry(
   const rootOpen = skipTrivia(text, 0, text.length);
   if (text[rootOpen] !== '(') return emptyLimitation();
   const rootTag = readTag(text, rootOpen, text.length);
-  if (!rootTag || rootTag.tag !== 'kicad_pcb') return emptyLimitation();
+  if (rootTag?.tag !== 'kicad_pcb') return emptyLimitation();
 
-  let padCount = 0;
-  let viaCount = 0;
-  let malformedCount = 0;
-  const padModes = new Set<PadstackMode>();
-  const viaModes = new Set<PadstackMode>();
-  const affectedLayers = new Set<string>();
-
-  const inspectOwner = (
-    kind: PadstackKind,
-    bodyStart: number,
-    bodyEnd: number
-  ): void => {
-    let cursor = skipTrivia(text, bodyStart, bodyEnd);
-    let sawPadstack = false;
-    while (cursor < bodyEnd) {
-      if (text[cursor] === '(') {
-        const tagInfo = readTag(text, cursor, bodyEnd);
-        if (tagInfo?.tag === 'padstack') {
-          sawPadstack = true;
-          const parsed = parsePadstack(text, cursor, bodyEnd);
-          if (parsed.malformed) {
-            malformedCount++;
-            const fallbackEnd = findListEnd(
-              text,
-              cursor,
-              bodyEnd,
-              MAX_SCAN_DEPTH
-            );
-            if (fallbackEnd === undefined) return;
-            cursor = fallbackEnd;
-          } else {
-            const isLayerDependent =
-              parsed.mode === 'custom' ||
-              parsed.mode === 'front_inner_back' ||
-              parsed.layerOverrides.length > 0;
-            if (isLayerDependent) {
-              const recordedMode: PadstackMode =
-                parsed.mode === 'front_inner_back'
-                  ? 'front_inner_back'
-                  : 'custom';
-              if (kind === 'pad') {
-                padCount++;
-                padModes.add(recordedMode);
-              } else {
-                viaCount++;
-                viaModes.add(recordedMode);
-              }
-              if (parsed.layerOverrides.length > 0) {
-                for (const layer of parsed.layerOverrides) {
-                  affectedLayers.add(layer);
-                }
-              } else {
-                for (const layer of collectParentCopperLayers(
-                  text,
-                  bodyStart,
-                  bodyEnd
-                )) {
-                  affectedLayers.add(layer);
-                }
-              }
-            }
-            const end = findListEnd(text, cursor, bodyEnd, MAX_PADSTACK_DEPTH);
-            if (end === undefined) return;
-            cursor = end;
-          }
-        } else {
-          const end = findListEnd(text, cursor, bodyEnd, MAX_SCAN_DEPTH);
-          if (end === undefined) return;
-          cursor = end;
-        }
-      } else if (text[cursor] === '"') {
-        const next = skipQuoted(text, cursor, bodyEnd);
-        if (next === undefined) return;
-        cursor = next;
-      } else {
-        const next = skipAtom(text, cursor, bodyEnd);
-        if (next === cursor) return;
-        cursor = next;
-      }
-      cursor = skipTrivia(text, cursor, bodyEnd);
-    }
-    if (!sawPadstack) return;
+  const acc: PadstackAccumulator = {
+    padCount: 0,
+    viaCount: 0,
+    malformedCount: 0,
+    padModes: new Set<PadstackMode>(),
+    viaModes: new Set<PadstackMode>(),
+    affectedLayers: new Set<string>()
   };
 
-  let index = skipTrivia(text, rootTag.next, text.length);
-  while (index < text.length && text[index] !== ')') {
-    if (text[index] !== '(') {
-      if (text[index] === '"') {
-        const next = skipQuoted(text, index, text.length);
-        if (next === undefined) break;
-        index = next;
-      } else {
-        const next = skipAtom(text, index, text.length);
-        if (next === index) break;
-        index = next;
-      }
-      index = skipTrivia(text, index, text.length);
-      continue;
-    }
-
-    const childTag = readTag(text, index, text.length);
-    if (!childTag) break;
-    if (childTag.tag === 'via') {
-      const viaSpan = readListSpan(text, index, text.length, MAX_SCAN_DEPTH);
-      if (!viaSpan) {
-        if (text.slice(index).includes('(padstack')) malformedCount++;
-        break;
-      }
-      inspectOwner('via', childTag.next, viaSpan.bodyEnd);
-      index = viaSpan.end;
-    } else if (childTag.tag === 'footprint') {
-      const fpSpan = readListSpan(text, index, text.length, MAX_SCAN_DEPTH);
-      if (!fpSpan) {
-        if (text.slice(index).includes('(padstack')) malformedCount++;
-        break;
-      }
-      let fpCursor = skipTrivia(text, childTag.next, fpSpan.bodyEnd);
-      while (fpCursor < fpSpan.bodyEnd) {
-        if (text[fpCursor] === '(') {
-          const padTag = readTag(text, fpCursor, fpSpan.bodyEnd);
-          if (padTag?.tag === 'pad') {
-            const padSpan = readListSpan(
-              text,
-              fpCursor,
-              fpSpan.bodyEnd,
-              MAX_SCAN_DEPTH
-            );
-            if (!padSpan) {
-              if (text.slice(fpCursor, fpSpan.bodyEnd).includes('(padstack')) {
-                malformedCount++;
-              }
-              break;
-            }
-            inspectOwner('pad', padTag.next, padSpan.bodyEnd);
-            fpCursor = padSpan.end;
-          } else {
-            const end = findListEnd(
-              text,
-              fpCursor,
-              fpSpan.bodyEnd,
-              MAX_SCAN_DEPTH
-            );
-            if (end === undefined) break;
-            fpCursor = end;
-          }
-        } else if (text[fpCursor] === '"') {
-          const next = skipQuoted(text, fpCursor, fpSpan.bodyEnd);
-          if (next === undefined) break;
-          fpCursor = next;
-        } else {
-          const next = skipAtom(text, fpCursor, fpSpan.bodyEnd);
-          if (next === fpCursor) break;
-          fpCursor = next;
-        }
-        fpCursor = skipTrivia(text, fpCursor, fpSpan.bodyEnd);
-      }
-      index = fpSpan.end;
-    } else {
-      const end = findListEnd(text, index, text.length, MAX_SCAN_DEPTH);
-      if (end === undefined) break;
-      index = end;
-    }
-    index = skipTrivia(text, index, text.length);
-  }
+  visitChildLists(text, rootTag.next, text.length, (open, tagInfo) =>
+    inspectTopLevelNode(text, open, tagInfo, acc)
+  );
 
   const partial: Omit<PcbPadstackLimitation, 'summary'> = {
-    requiresNativePreview: padCount > 0 || viaCount > 0 || malformedCount > 0,
-    padCount,
-    viaCount,
-    malformedCount,
-    padModes: [...padModes].sort(),
-    viaModes: [...viaModes].sort(),
-    affectedLayers: [...affectedLayers].sort()
+    requiresNativePreview:
+      acc.padCount > 0 || acc.viaCount > 0 || acc.malformedCount > 0,
+    padCount: acc.padCount,
+    viaCount: acc.viaCount,
+    malformedCount: acc.malformedCount,
+    padModes: [...acc.padModes].sort(compareText),
+    viaModes: [...acc.viaModes].sort(compareText),
+    affectedLayers: [...acc.affectedLayers].sort(compareText)
   };
 
   return {
