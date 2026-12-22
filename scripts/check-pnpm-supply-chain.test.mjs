@@ -10,6 +10,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
@@ -683,6 +684,7 @@ test("December 2026 fixed security dependencies are the only resolved versions",
     glob: "14.0.9",
     "css-what": "8.1.0",
     minimatch: "11.0.12",
+    parse5: "8.1.1",
     terser: "5.51.4",
   };
   for (const section of ["packages", "snapshots"]) {
@@ -774,4 +776,52 @@ test("#1084 fixed css-what preserves the Release Please parser consumer", () => 
   assert.equal(parsed.releaseData[0].version.toString(), "2.7.22");
   assert.equal(parsed.releaseData[0].component, "extension");
   assert.match(parsed.releaseData[0].notes, /Geometry/u);
+});
+
+test("GHSA-wp8c-jm64-5g84 fixed parse5 protects packaging tooling from low-surrogate DoS", async () => {
+  const downgradedRoot = createFixture({
+    workspace: workspaceFixture((workspace) => {
+      workspace.overrides["parse5@>=7.0.0 <8.1.1"] = "8.0.1";
+    }),
+  });
+  const missingRoot = createFixture({
+    workspace: workspaceFixture((workspace) => {
+      delete workspace.overrides["parse5@>=7.0.0 <8.1.1"];
+    }),
+  });
+  try {
+    const expectedMessage =
+      "pnpm-workspace.yaml overrides must pin parse5@>=7.0.0 <8.1.1 to 8.1.1";
+    assert.ok(
+      validatePnpmSupplyChain(downgradedRoot).includes(expectedMessage),
+    );
+    assert.ok(validatePnpmSupplyChain(missingRoot).includes(expectedMessage));
+  } finally {
+    rmSync(downgradedRoot, { recursive: true, force: true });
+    rmSync(missingRoot, { recursive: true, force: true });
+  }
+
+  const extensionRequire = createRequire(
+    new URL("../apps/vscode-extension/package.json", import.meta.url),
+  );
+  const vsceRequire = createRequire(
+    extensionRequire.resolve("@vscode/vsce/package.json"),
+  );
+  const parse5Entry = vsceRequire.resolve("parse5");
+  const parse5Pkg = JSON.parse(
+    readFileSync(
+      path.resolve(path.dirname(parse5Entry), "..", "package.json"),
+      "utf8",
+    ),
+  );
+  assert.equal(parse5Pkg.version, "8.1.1");
+
+  const { parse, parseFragment } = await import(
+    pathToFileURL(parse5Entry).href
+  );
+  assert.doesNotThrow(() => parse("\uDC00\uDC00"), RangeError);
+  assert.doesNotThrow(() => parseFragment("\uDC00\uDC00"), RangeError);
+  const doc = parse("<p>ok</p>");
+  assert.equal(doc.nodeName, "#document");
+  assert.ok(doc.childNodes.length > 0);
 });
