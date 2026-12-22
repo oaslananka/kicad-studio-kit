@@ -74,7 +74,15 @@ describe('multi-sheet versioned visual diff sources', () => {
     const external = path.join(outsideDir, 'external.kicad_sch');
     fs.writeFileSync(external, '(kicad_sch (version 20250114))');
     fs.rmSync(child);
-    fs.symlinkSync(external, child);
+    try {
+      fs.symlinkSync(external, child);
+    } catch (error) {
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+      expect((error as NodeJS.ErrnoException).code).toMatch(
+        /EPERM|EACCES|ENOTSUP|EINVAL/
+      );
+      return;
+    }
     try {
       expect(() =>
         collectDiffSchematicSheets(
