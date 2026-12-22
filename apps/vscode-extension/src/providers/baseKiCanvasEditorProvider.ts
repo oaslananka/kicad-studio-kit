@@ -241,6 +241,13 @@ export abstract class BaseKiCanvasEditorProvider
     return undefined;
   }
 
+  protected getInteractiveRenderLimitation(
+    _uri: vscode.Uri,
+    _text: string
+  ): string | undefined {
+    return undefined;
+  }
+
   async openCustomDocument(uri: vscode.Uri): Promise<vscode.CustomDocument> {
     return {
       uri,
@@ -1296,10 +1303,14 @@ export abstract class BaseKiCanvasEditorProvider
       // a usable image with an obviously incomplete source.
       throw new Error('External KiCad source is incomplete.');
     }
+    const renderLimitation =
+      canInline && text
+        ? this.getInteractiveRenderLimitation(uri, text)
+        : undefined;
     const nextPayload: CachedFilePayload = {
-      base64: bytes ? bufferToBase64(bytes) : '',
+      base64: bytes && !renderLimitation ? bufferToBase64(bytes) : '',
       disabledReason: canInline
-        ? ''
+        ? (renderLimitation ?? '')
         : `Interactive render is disabled for files larger than ${(largeFileThresholdBytes / 1024 / 1024).toFixed(0)} MB. Metadata is still available in the side panel.`,
       mtimeMs,
       size: stat.size,
