@@ -37,6 +37,10 @@ const REQUIRED_SECURITY_OVERRIDES = Object.freeze({
   "semver@>=7.0.0 <7.8.6": "7.8.6",
   // GHSA-wp8c-jm64-5g84 (CVE-2026-133245): patch parse5 DoS in packaging tooling.
   "parse5@>=7.0.0 <8.1.1": "8.1.1",
+  // GHSA-6746-99mh-37fc: patch axios in docs tooling.
+  "axios@>=1.7.6 <1.21.0": "1.21.0",
+  // GHSA-mc5p-3gj7-h877: patch es-toolkit in commitlint tooling.
+  "es-toolkit@>=1.26.0 <1.53.1": "1.53.1",
   // GHSA-gcqx-w48m-w2h4: Jest-config only; latest deepmerge has no fix.
   "jest-config>deepmerge": "4.1.2",
   "brace-expansion@2.1.1": "2.1.7",
