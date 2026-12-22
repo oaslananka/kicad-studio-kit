@@ -449,7 +449,9 @@ export function createViewerControllerRenderingScript(): string {
           (sourceRegionFocus ? ', focused on selected source area'
             : fullOriginal && boardPageCoordinates
               ? ', selected area not aligned to KiCad page; inspect in KiCad' : '') +
-          ', not DRC or net-continuity validation; use Reload to return to KiCanvas).'
+          (hasPadstackLimitation()
+            ? ', not DRC or net-continuity validation; select another copper layer or open in KiCad).'
+            : ', not DRC or net-continuity validation; use Reload to return to KiCanvas).')
         );
       } catch {
         setStatus('Native layer plot could not be displayed. Open the original board in KiCad.');

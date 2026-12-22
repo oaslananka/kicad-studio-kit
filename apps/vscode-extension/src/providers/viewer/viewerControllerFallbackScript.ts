@@ -724,26 +724,40 @@ export function createViewerControllerFallbackScript(): string {
     }
 
     function showEmpty(message, preview, title, isOversizedPcb = false) {
+      const isPadstackGuarded = !isOversizedPcb && hasPadstackLimitation();
+      const resolvedTitle =
+        title ||
+        (isPadstackGuarded
+          ? 'Layer-dependent padstack — native preview required'
+          : 'No drawable objects yet');
       setViewerSurfaceVisible(false);
       hideAll();
       emptyEl.hidden = false;
-      if (emptyTitleEl) emptyTitleEl.textContent = title || 'No drawable objects yet';
+      if (emptyTitleEl) emptyTitleEl.textContent = resolvedTitle;
       if (emptyExplanationEl) {
-        emptyExplanationEl.textContent = isOversizedPcb
-          ? message
-          : defaultEmptyExplanation;
+        emptyExplanationEl.textContent =
+          isOversizedPcb || isPadstackGuarded
+            ? message
+            : defaultEmptyExplanation;
       }
       if (emptyGuidanceEl) {
         emptyGuidanceEl.textContent = isOversizedPcb
           ? 'Your board is not empty. Preview a small, incomplete read-only region, or open the full design in KiCad. Partial previews must not be used for DRC, export, or manufacturing.'
-          : defaultEmptyGuidance;
+          : isPadstackGuarded
+            ? 'Bundled KiCanvas ignores per-layer padstack geometry. Select a copper layer in the sidebar and click Inspect native layer (KiCad CLI), or open the board in KiCad.'
+            : defaultEmptyGuidance;
       }
       if (largePcbActionsEl) largePcbActionsEl.hidden = !isOversizedPcb;
       if (safePreviewEl) {
         safePreviewEl.textContent = preview || '';
         safePreviewEl.hidden = !preview;
       }
-      setStatus(title || 'No drawable objects');
+      setStatus(
+        title ||
+          (isPadstackGuarded
+            ? 'Layer-dependent padstack — native preview required'
+            : 'No drawable objects')
+      );
     }
 
     function setStatus(text) {
