@@ -22,8 +22,16 @@ export function createViewerControllerSidebarScript(): string {
       if (engine.kind !== 'kicanvas') resetNetInspector();
     }
 
+    function hasPadstackLimitation() {
+      return Boolean(
+        payload.fileType === 'board' &&
+          payload.metadata?.padstackLimitation?.requiresNativePreview
+      );
+    }
+
     function updateEngineUi(engine) {
       const nextEngine = engine || createEngineState('kicanvas');
+      const padstackGuarded = hasPadstackLimitation();
       if (engineBadgeEl) {
         engineBadgeEl.textContent = nextEngine.label;
         engineBadgeEl.dataset.engineKind = nextEngine.kind;
@@ -33,13 +41,18 @@ export function createViewerControllerSidebarScript(): string {
         engineSummaryEl.textContent = nextEngine.reason || nextEngine.label;
       }
       if (retryInteractiveBtn) {
-        retryInteractiveBtn.hidden = nextEngine.kind !== 'cli-svg-fallback' ||
+        retryInteractiveBtn.hidden = padstackGuarded ||
+          nextEngine.kind !== 'cli-svg-fallback' ||
           fallbackSvgScope !== 'composite' || Boolean(payload.partialPreview);
       }
       setControlsForEngine(nextEngine);
+      if (padstackGuarded) {
+        renderSidebar();
+      }
     }
 
     function setControlsForEngine(engine) {
+      const padstackGuarded = hasPadstackLimitation();
       setControlDisabled(fitBtn, !engine.capabilities.fit);
       setControlDisabled(zoomInBtn, !engine.capabilities.zoom);
       setControlDisabled(zoomOutBtn, !engine.capabilities.zoom);
@@ -58,8 +71,16 @@ export function createViewerControllerSidebarScript(): string {
       setControlDisabled(layerSoloBtn, !layerControlsEnabled);
       setControlDisabled(zoneFillsBtn, !layerControlsEnabled || Boolean(payload.partialPreview));
       layerListEl.querySelectorAll('input,button').forEach((control) => {
-        setControlDisabled(control, !layerControlsEnabled ||
-          (localState.layerMode === 'solo' && control.tagName === 'INPUT'));
+        const allowNativeLayerSelect =
+          padstackGuarded &&
+          control.tagName === 'BUTTON' &&
+          control.classList.contains('layer-select');
+        setControlDisabled(
+          control,
+          !allowNativeLayerSelect &&
+            (!layerControlsEnabled ||
+              (localState.layerMode === 'solo' && control.tagName === 'INPUT'))
+        );
       });
     }
 
@@ -184,7 +205,21 @@ export function createViewerControllerSidebarScript(): string {
                 (pad) => Array.isArray(pad.layers) && pad.layers.includes('*.Cu')
               )
           );
-          if (isInnerLayer && hasInnerSourcePads) {
+          const padstackLimitation = hasPadstackLimitation()
+            ? payload.metadata?.padstackLimitation
+            : undefined;
+          if (padstackLimitation) {
+            layerHintEl.textContent += ' ' + padstackLimitation.summary + ' ';
+            const verifyInKiCadBtn = document.createElement('button');
+            verifyInKiCadBtn.type = 'button';
+            verifyInKiCadBtn.id = 'padstack-open-kicad-btn';
+            verifyInKiCadBtn.className = 'btn';
+            verifyInKiCadBtn.textContent = 'Verify in KiCad';
+            verifyInKiCadBtn.title =
+              'Open this board in KiCad to inspect true per-layer padstack geometry';
+            verifyInKiCadBtn.addEventListener('click', openInKiCad);
+            layerActionsEl.appendChild(verifyInKiCadBtn);
+          } else if (isInnerLayer && hasInnerSourcePads) {
             layerHintEl.textContent +=
               ' KiCanvas does not draw through-hole pad rings on inner copper. ' +
               'Missing pad graphics here do not prove absent copper. ';
@@ -285,7 +320,8 @@ export function createViewerControllerSidebarScript(): string {
         const select = document.createElement('button');
         select.type = 'button';
         select.className = 'layer-select';
-        select.disabled = localState.engine?.capabilities?.layers === false;
+        select.disabled =
+          !hasPadstackLimitation() && localState.engine?.capabilities?.layers === false;
         select.setAttribute('aria-pressed', layer.name === localState.focusedLayer ? 'true' : 'false');
         select.setAttribute('aria-label', 'Focus ' + layer.name);
         const name = document.createElement('span');

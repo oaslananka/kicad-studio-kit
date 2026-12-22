@@ -140,6 +140,19 @@ export interface ViewerSheetInfo {
   file?: string | undefined;
 }
 
+export type ViewerPadstackMode = 'custom' | 'front_inner_back';
+
+export interface ViewerPadstackLimitation {
+  requiresNativePreview: boolean;
+  padCount: number;
+  viaCount: number;
+  malformedCount: number;
+  padModes: ViewerPadstackMode[];
+  viaModes: ViewerPadstackMode[];
+  affectedLayers: string[];
+  summary: string;
+}
+
 export interface ViewerMetadata {
   layers?: ViewerLayerInfo[] | undefined;
   tuningProfiles?: TuningProfile[] | undefined;
@@ -147,6 +160,7 @@ export interface ViewerMetadata {
   /** Source-verified references for the open schematic file, not library symbols. */
   references?: string[] | undefined;
   hopOvers?: Array<{ x: number; y: number }> | undefined;
+  padstackLimitation?: ViewerPadstackLimitation | undefined;
   notes?: string[] | undefined;
 }
 
