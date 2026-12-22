@@ -1,5 +1,5 @@
 schemaVersion: 1
-updated: "2026-11-18"
+updated: "2026-12-22"
 source: "https://github.com/oaslananka/kicad-studio-kit"
 
 kicad:
@@ -10,10 +10,10 @@ kicad:
   primary: "10.0.x"
   # Published upstream stable release is tracked separately from the last
   # complete, blocking compatibility canary below.
-  latestPublished: "10.0.8"
+  latestPublished: "10.0.9"
   latestPublishedSources:
-    releaseNotes: "https://www.kicad.org/blog/2026/10/KiCad-10.0.8-Release/"
-    releaseTag: "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.8"
+    releaseNotes: "https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/"
+    releaseTag: "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.9"
   latestVerified: "10.0.7"
   supported:
     - range: "10.0.x"
