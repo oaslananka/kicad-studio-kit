@@ -136,7 +136,7 @@ test("#1004 published and verified KiCad versions remain in one valid runtime ta
     runtimeSection,
     /^\| Runtime \| Policy \|\n\| --- \| --- \|\n(?:\|[^\n]+\|\n)+\nLatest published release:/u,
   );
-  assert.match(runtimeSection, /^\| Published stable \| `10\.0\.8` \|$/mu);
+  assert.match(runtimeSection, /^\| Published stable \| `10\.0\.9` \|$/mu);
   assert.match(runtimeSection, /^\| Verified baseline \| `10\.0\.7` \|$/mu);
 });
 
@@ -393,14 +393,14 @@ test("#494 compatibility contract rejects malformed runtime policy metadata", ()
 });
 
 test("latest published KiCad stable release is distinct from the full verified canary baseline", () => {
-  assert.equal(compatibility.kicad.latestPublished, "10.0.8");
+  assert.equal(compatibility.kicad.latestPublished, "10.0.9");
   assert.equal(
     compatibility.kicad.latestPublishedSources.releaseNotes,
-    "https://www.kicad.org/blog/2026/10/KiCad-10.0.8-Release/",
+    "https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/",
   );
   assert.equal(
     compatibility.kicad.latestPublishedSources.releaseTag,
-    "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.8",
+    "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.9",
   );
   assert.equal(compatibility.kicad.latestVerified, "10.0.7");
   assert.equal(compatibility.kicad10FeatureParity.baseline, "10.0.7");
@@ -430,11 +430,11 @@ test("latest published stable metadata rejects older versions and mismatched ups
 
 test("latest published release metadata rejects prereleases and untrusted release notes", () => {
   const prerelease = structuredClone(compatibility);
-  prerelease.kicad.latestPublished = "10.0.9-rc1";
+  prerelease.kicad.latestPublished = "10.0.10-rc1";
   prerelease.kicad.latestPublishedSources.releaseNotes =
-    "https://www.kicad.org/blog/2026/11/KiCad-10.0.9-rc1/";
+    "https://www.kicad.org/blog/2026/12/KiCad-10.0.10-rc1/";
   prerelease.kicad.latestPublishedSources.releaseTag =
-    "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.9-rc1";
+    "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.10-rc1";
   assert.match(
     validateKiCadPatchBaseline({ compatibility: prerelease }).join("\n"),
     /latestPublished must be a stable major\.minor\.patch version/u,
