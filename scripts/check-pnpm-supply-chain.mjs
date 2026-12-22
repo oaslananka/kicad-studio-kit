@@ -41,6 +41,8 @@ const REQUIRED_SECURITY_OVERRIDES = Object.freeze({
   "axios@>=1.7.6 <1.21.0": "1.21.0",
   // GHSA-mc5p-3gj7-h877: patch es-toolkit in commitlint tooling.
   "es-toolkit@>=1.26.0 <1.53.1": "1.53.1",
+  // GHSA-42h4-gpjh-8xhf (+4 medium): patch domutils in Release Please dev chain.
+  "css-select@5.2.2>domutils": "4.1.0",
   // GHSA-gcqx-w48m-w2h4: Jest-config only; latest deepmerge has no fix.
   "jest-config>deepmerge": "4.1.2",
   "brace-expansion@2.1.1": "2.1.7",
