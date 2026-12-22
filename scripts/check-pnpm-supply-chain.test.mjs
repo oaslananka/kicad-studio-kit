@@ -680,6 +680,7 @@ test("December 2026 fixed security dependencies are the only resolved versions",
   );
   const expected = {
     "cross-spawn": "7.1.2",
+    "es-toolkit": "1.53.1",
     tar: "8.1.6",
     glob: "14.0.9",
     "css-what": "8.1.0",
@@ -824,4 +825,61 @@ test("GHSA-wp8c-jm64-5g84 fixed parse5 protects packaging tooling from low-surro
   const doc = parse("<p>ok</p>");
   assert.equal(doc.nodeName, "#document");
   assert.ok(doc.childNodes.length > 0);
+});
+
+test("GHSA-6746-99mh-37fc and GHSA-mc5p-3gj7-h877 pin patched axios and es-toolkit in dev tooling", () => {
+  const downgradedRoot = createFixture({
+    workspace: workspaceFixture((workspace) => {
+      workspace.overrides["axios@>=1.7.6 <1.21.0"] = "1.20.0";
+      workspace.overrides["es-toolkit@>=1.26.0 <1.53.1"] = "1.52.0";
+    }),
+  });
+  const missingRoot = createFixture({
+    workspace: workspaceFixture((workspace) => {
+      delete workspace.overrides["axios@>=1.7.6 <1.21.0"];
+      delete workspace.overrides["es-toolkit@>=1.26.0 <1.53.1"];
+    }),
+  });
+  try {
+    const axiosMessage =
+      "pnpm-workspace.yaml overrides must pin axios@>=1.7.6 <1.21.0 to 1.21.0";
+    const esToolkitMessage =
+      "pnpm-workspace.yaml overrides must pin es-toolkit@>=1.26.0 <1.53.1 to 1.53.1";
+    for (const root of [downgradedRoot, missingRoot]) {
+      const errors = validatePnpmSupplyChain(root);
+      assert.ok(errors.includes(axiosMessage));
+      assert.ok(errors.includes(esToolkitMessage));
+    }
+  } finally {
+    rmSync(downgradedRoot, { recursive: true, force: true });
+    rmSync(missingRoot, { recursive: true, force: true });
+  }
+
+  const lockfile = parseYaml(
+    readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8"),
+  );
+  for (const section of ["packages", "snapshots"]) {
+    const axiosEntries = Object.keys(lockfile[section] ?? {}).filter((key) =>
+      key.startsWith("axios@"),
+    );
+    assert.deepEqual(
+      axiosEntries,
+      [],
+      "axios optional peer should stay absent from " + section,
+    );
+  }
+
+  const rootRequire = createRequire(
+    new URL("../package.json", import.meta.url),
+  );
+  const commitlintRequire = createRequire(
+    rootRequire.resolve("@commitlint/cli/package.json"),
+  );
+  const commitlintLoadRequire = createRequire(
+    commitlintRequire.resolve("@commitlint/load/package.json"),
+  );
+  assert.equal(
+    commitlintLoadRequire("es-toolkit/package.json").version,
+    "1.53.1",
+  );
 });

@@ -56,6 +56,10 @@ overrides:
   "semver@>=7.0.0 <7.8.6": 7.8.6
   # GHSA-wp8c-jm64-5g84 (CVE-2026-133245): patch parse5 DoS in dev/packaging tooling (@vscode/vsce).
   "parse5@>=7.0.0 <8.1.1": 8.1.1
+  # GHSA-6746-99mh-37fc (Alert #196): patch axios prototype-polluted unsubscribe crash in docs tooling (vitepress).
+  "axios@>=1.7.6 <1.21.0": 1.21.0
+  # GHSA-mc5p-3gj7-h877 (Alert #197): patch es-toolkit compat template injection in commitlint tooling.
+  "es-toolkit@>=1.26.0 <1.53.1": 1.53.1
   # GHSA-9j36-46c5-8qff, GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4.
   # Release Please uses this dev-only chain; remove when upstream resolves a safe version.
   "css-select@5.2.2>css-what": 8.1.0
