@@ -680,6 +680,7 @@ test("December 2026 fixed security dependencies are the only resolved versions",
   );
   const expected = {
     "cross-spawn": "7.1.2",
+    domutils: "4.1.0",
     "es-toolkit": "1.53.1",
     tar: "8.1.6",
     glob: "14.0.9",
@@ -747,6 +748,36 @@ test("#1084 fixed css-what preserves the Release Please parser consumer", () => 
   );
   const selectorRequire = createRequire(parserRequire.resolve("css-select"));
   assert.equal(selectorRequire("css-what/package.json").version, "8.1.0");
+  const domutilsEntry = selectorRequire.resolve("domutils");
+  const domutilsPkg = JSON.parse(
+    readFileSync(
+      path.resolve(path.dirname(domutilsEntry), "..", "package.json"),
+      "utf8",
+    ),
+  );
+  assert.equal(domutilsPkg.version, "4.1.0");
+
+  const downgradedRoot = createFixture({
+    workspace: workspaceFixture((workspace) => {
+      workspace.overrides["css-select@5.2.2>domutils"] = "3.2.2";
+    }),
+  });
+  const missingRoot = createFixture({
+    workspace: workspaceFixture((workspace) => {
+      delete workspace.overrides["css-select@5.2.2>domutils"];
+    }),
+  });
+  try {
+    const expectedMessage =
+      "pnpm-workspace.yaml overrides must pin css-select@5.2.2>domutils to 4.1.0";
+    assert.ok(
+      validatePnpmSupplyChain(downgradedRoot).includes(expectedMessage),
+    );
+    assert.ok(validatePnpmSupplyChain(missingRoot).includes(expectedMessage));
+  } finally {
+    rmSync(downgradedRoot, { recursive: true, force: true });
+    rmSync(missingRoot, { recursive: true, force: true });
+  }
 
   const { parse } = releaseRequire("node-html-parser");
   const html = parse(
