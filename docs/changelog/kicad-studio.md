@@ -16,6 +16,14 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.25](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.24...vscode-extension-v2.7.25) (2026-12-22)
+
+
+### Bug Fixes
+
+* **kicad-studio:** fail closed on layer-dependent PCB padstack previews ([#1105](https://github.com/oaslananka/kicad-studio-kit/issues/1105)) ([ae362ef](https://github.com/oaslananka/kicad-studio-kit/commit/ae362efb45f490863c6384b628ac690bb4eed738)), closes [#1093](https://github.com/oaslananka/kicad-studio-kit/issues/1093)
+* **kicad-studio:** show truthful padstack notice in fail-closed PCB viewer ([#1107](https://github.com/oaslananka/kicad-studio-kit/issues/1107)) ([44d3fc3](https://github.com/oaslananka/kicad-studio-kit/commit/44d3fc3171a78f1bc08c8425fc3f1887386f6907)), closes [#1093](https://github.com/oaslananka/kicad-studio-kit/issues/1093)
+
 ## [2.7.24](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.23...vscode-extension-v2.7.24) (2026-12-21)
 
 
