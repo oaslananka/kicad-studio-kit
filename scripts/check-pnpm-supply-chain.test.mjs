@@ -873,7 +873,7 @@ test("GHSA-6746-99mh-37fc and GHSA-mc5p-3gj7-h877 pin patched axios and es-toolk
   });
   try {
     const axiosMessage =
-      "pnpm-workspace.yaml overrides must pin axios@>=1.7.6 <1.21.0 to 1.21.0";
+      "pnpm-workspace.yaml overrides must pin axios@>=1.7.6 <1.21.0 to 1.22.0";
     const esToolkitMessage =
       "pnpm-workspace.yaml overrides must pin es-toolkit@>=1.26.0 <1.53.1 to 1.53.1";
     for (const root of [downgradedRoot, missingRoot]) {
