@@ -1,5 +1,5 @@
 schemaVersion: 1
-updated: "2026-12-22"
+updated: "2026-12-23"
 source: "https://github.com/oaslananka/kicad-studio-kit"
 
 kicad:
@@ -14,7 +14,7 @@ kicad:
   latestPublishedSources:
     releaseNotes: "https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/"
     releaseTag: "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.9"
-  latestVerified: "10.0.7"
+  latestVerified: "10.0.9"
   supported:
     - range: "10.0.x"
       state: "primary"
@@ -90,10 +90,10 @@ kicad:
         evidence: "KiCad 10 CLI import help advertises the format."
 
 kicad10FeatureParity:
-  reviewed: "2026-10-20"
-  baseline: "10.0.7"
+  reviewed: "2026-12-23"
+  baseline: "10.0.9"
   primaryIssue: "https://github.com/oaslananka/kicad-studio-kit/issues/177"
-  documentation: "docs/compatibility/kicad-10-0-7-feature-parity.md"
+  documentation: "docs/compatibility/kicad-10-0-9-feature-parity.md"
   allowedStatuses:
     - "supported"
     - "not-applicable"
@@ -102,9 +102,9 @@ kicad10FeatureParity:
     - "future"
     - "external"
   sources:
-    releaseNotes: "https://www.kicad.org/blog/2026/10/KiCad-10.0.7-Release/"
-    releaseTag: "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.7"
-    canaryEvidence: "docs/evidence/kicad-10-0-7/2026-10-20/summary.md"
+    releaseNotes: "https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/"
+    releaseTag: "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.9"
+    canaryEvidence: "docs/evidence/kicad-10-0-9/2026-12-23/summary.md"
     cliReference: "https://docs.kicad.org/10.0/en/cli/cli.html"
     pcbEditorReference: "https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html"
     pcbnewDeprecation: "https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/"
@@ -128,8 +128,8 @@ kicad10FeatureParity:
         evidence:
           - "path:apps/vscode-extension/test/unit/importCommands.test.ts"
           - "fixture:kicad-10-0-3-regressions"
-          - "command:kicad-cli pcb import --help does not advertise allegro in KiCad 10.0.7"
-        notes: "KiCad 10.0.7 keeps GUI Allegro import separate from the unavailable CLI format."
+          - "command:kicad-cli pcb import --help does not advertise allegro in KiCad 10.0.9"
+        notes: "KiCad 10.0.9 keeps GUI Allegro import separate from the unavailable CLI format."
       cadstar:
         status: "supported"
         nativeSurface: "kicad-cli pcb import --format cadstar"
@@ -375,7 +375,7 @@ kicad10FeatureParity:
       evidence:
         - "path:docs/compatibility/kicad-10-to-11-migration.md"
         - "command:corepack pnpm run test:kicad-cli-contract:future"
-      notes: "KiCad 11 is intentionally separate from the KiCad 10.0.7 release-blocking baseline."
+      notes: "KiCad 11 is intentionally separate from the KiCad 10.0.9 release-blocking baseline."
     nightly_canary:
       status: "supported"
       nativeSurface: "KiCad development-branch nightly CLI"
@@ -393,10 +393,10 @@ kicad10FeatureParity:
       notes: "The guard keeps KiCad 11 preparation independent from current KiCad 10 parity."
 
 kicadIpcReadiness:
-  reviewed: "2026-10-20"
+  reviewed: "2026-12-23"
   dashboard:
     overall: "blocked"
-    stableBaseline: "10.0.7"
+    stableBaseline: "10.0.9"
     targetRange: "11.0.x"
     upstreamState: "nightly"
     upstreamEvidence:
@@ -517,7 +517,7 @@ kicadIpcReadiness:
       - id: "compare-contracts"
         owner: "Shared contract"
         status: "pending"
-        action: "Compare KiCad 11 command, report, and IPC semantics with the 10.0.7 baseline."
+        action: "Compare KiCad 11 command, report, and IPC semantics with the 10.0.9 baseline."
       - id: "verify-extension"
         owner: "KiCad Studio"
         status: "pending"

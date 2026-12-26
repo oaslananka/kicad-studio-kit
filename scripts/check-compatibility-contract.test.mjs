@@ -137,7 +137,7 @@ test("#1004 published and verified KiCad versions remain in one valid runtime ta
     /^\| Runtime \| Policy \|\n\| --- \| --- \|\n(?:\|[^\n]+\|\n)+\nLatest published release:/u,
   );
   assert.match(runtimeSection, /^\| Published stable \| `10\.0\.9` \|$/mu);
-  assert.match(runtimeSection, /^\| Verified baseline \| `10\.0\.7` \|$/mu);
+  assert.match(runtimeSection, /^\| Verified baseline \| `10\.0\.9` \|$/mu);
 });
 
 test("Marketplace MCP requirement matches the canonical supported server range", () => {
@@ -392,7 +392,7 @@ test("#494 compatibility contract rejects malformed runtime policy metadata", ()
   );
 });
 
-test("latest published KiCad stable release is distinct from the full verified canary baseline", () => {
+test("latest published KiCad stable release matches the full verified canary baseline", () => {
   assert.equal(compatibility.kicad.latestPublished, "10.0.9");
   assert.equal(
     compatibility.kicad.latestPublishedSources.releaseNotes,
@@ -402,8 +402,8 @@ test("latest published KiCad stable release is distinct from the full verified c
     compatibility.kicad.latestPublishedSources.releaseTag,
     "https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.9",
   );
-  assert.equal(compatibility.kicad.latestVerified, "10.0.7");
-  assert.equal(compatibility.kicad10FeatureParity.baseline, "10.0.7");
+  assert.equal(compatibility.kicad.latestVerified, "10.0.9");
+  assert.equal(compatibility.kicad10FeatureParity.baseline, "10.0.9");
   assert.deepEqual(validateKiCadPatchBaseline({ compatibility }), []);
 });
 
@@ -449,12 +449,12 @@ test("latest published release metadata rejects prereleases and untrusted releas
   );
 });
 
-test("latest verified KiCad 10.0.7 patch has live canary evidence and no preview", () => {
-  assert.equal(compatibility.kicad.latestVerified, "10.0.7");
-  assert.equal(compatibility.kicad10FeatureParity.baseline, "10.0.7");
+test("latest verified KiCad 10.0.9 patch has live canary evidence and no preview", () => {
+  assert.equal(compatibility.kicad.latestVerified, "10.0.9");
+  assert.equal(compatibility.kicad10FeatureParity.baseline, "10.0.9");
   assert.equal(
     compatibility.kicad10FeatureParity.sources.canaryEvidence,
-    "docs/evidence/kicad-10-0-7/2026-10-20/summary.md",
+    "docs/evidence/kicad-10-0-9/2026-12-23/summary.md",
   );
   assert.equal(compatibility.kicad.patchCanary, undefined);
   assert.deepEqual(validateKiCadPatchBaseline({ compatibility }), []);

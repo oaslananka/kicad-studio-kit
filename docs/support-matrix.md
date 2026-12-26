@@ -15,7 +15,7 @@ Machine-maintained from `compatibility.yaml`. Refresh with
 | --- | --- |
 | KiCad primary | `10.0.x` |
 | Published stable | `10.0.9` |
-| Verified baseline | `10.0.7` |
+| Verified baseline | `10.0.9` |
 | VS Code minimum | `1.101.0` |
 | Node | `>=24.11.0 <25` |
 | pnpm | `>=11.0.0 <12` |
