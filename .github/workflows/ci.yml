@@ -57,7 +57,7 @@ jobs:
       - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39
         with:
           enable-cache: false
-          version: 0.11.32
+          version: 0.14.0
 
       - run: corepack enable pnpm
       - run: corepack install
@@ -260,7 +260,7 @@ jobs:
       - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39
         with:
           enable-cache: false
-          version: 0.11.32
+          version: 0.14.0
 
       - run: corepack enable pnpm
       - run: corepack install
@@ -282,7 +282,7 @@ jobs:
       - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39
         with:
           enable-cache: false
-          version: 0.11.32
+          version: 0.14.0
 
       - run: corepack enable pnpm
       - run: corepack install
@@ -320,7 +320,7 @@ jobs:
       - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39
         with:
           enable-cache: false
-          version: 0.11.32
+          version: 0.14.0
 
       - run: corepack enable pnpm
       - run: corepack install
