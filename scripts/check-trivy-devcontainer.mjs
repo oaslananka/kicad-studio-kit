@@ -12,7 +12,7 @@ const REPO_ROOT = path.resolve(
 const TRIVY_ACTION_SHA = "ed142fd0673e97e23eac54620cfb913e5ce36c25";
 const CODEQL_ACTION_SHA = "8aad20d150bbac5944a9f9d289da16a4b0d87c1e";
 const UPLOAD_ARTIFACT_SHA = "043fb46d1a93c77aae656e7c1c64a875d1fc6a0a";
-const TRIVY_VERSION = "v0.72.0";
+const TRIVY_VERSION = "v0.77.0";
 
 function readText(root, relativePath) {
   return fs.readFileSync(path.join(root, relativePath), "utf8");
@@ -132,9 +132,9 @@ export function validateTrivyDevcontainerPolicy(root = REPO_ROOT) {
 
   addErrorWhen(
     errors,
-    workflow.split("\n").some((line) =>
-      line.trimStart().startsWith("skip-version-check:"),
-    ),
+    workflow
+      .split("\n")
+      .some((line) => line.trimStart().startsWith("skip-version-check:")),
     "Trivy GitHub Action must not receive unsupported skip-version-check input",
   );
 
@@ -179,7 +179,7 @@ export function validateTrivyDevcontainerPolicy(root = REPO_ROOT) {
   }
 
   if (
-    !/\| Development-container configuration\s+\| Trivy v0\.72\.0/u.test(
+    !/\| Development-container configuration\s+\| Trivy v0\.77\.0/u.test(
       securityDocs,
     ) ||
     !securityDocs.includes("trivy-devcontainer") ||
@@ -187,7 +187,7 @@ export function validateTrivyDevcontainerPolicy(root = REPO_ROOT) {
     !securityDocs.includes("configuration-only")
   ) {
     errors.push(
-      "docs/security.md must document Trivy v0.72.0, its configuration-only scope, evidence category, and HIGH/CRITICAL gate",
+      "docs/security.md must document Trivy v0.77.0, its configuration-only scope, evidence category, and HIGH/CRITICAL gate",
     );
   }
 

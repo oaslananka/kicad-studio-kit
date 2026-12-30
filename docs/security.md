@@ -15,7 +15,7 @@ sections that follow give the detail for each lane.
 | Code scanning (CodeQL, JS/TS + Python) | `CodeQL` workflow on pull requests, pushes, and weekly                                                                            | High-severity code-scanning alerts block merge                                                   |
 | Repository-specific SAST               | Semgrep 1.170.0 custom rules in the required `Security` workflow                                                                  | Shell-string execution, dynamic evaluation, and sensitive-value logging findings fail `security` |
 | Workflow security                      | actionlint 1.7.12 and zizmor 1.28.0 in the required `Security` workflow                                                           | Syntax/shell errors and high-confidence medium-or-higher Actions findings fail `security`        |
-| Development-container configuration    | Trivy v0.72.0 configuration-only scan in the required `Security` workflow on pull requests, pushes, weekly, and manual runs       | HIGH/CRITICAL misconfigurations fail `security`; SARIF is published under `trivy-devcontainer`   |
+| Development-container configuration    | Trivy v0.77.0 configuration-only scan in the required `Security` workflow on pull requests, pushes, weekly, and manual runs       | HIGH/CRITICAL misconfigurations fail `security`; SARIF is published under `trivy-devcontainer`   |
 | Secret scanning                        | `Gitleaks` workflow on every pull request plus the local security gate; GitHub secret scanning with push protection stays enabled | A new secret-scanning alert blocks release until triaged                                         |
 | Dependency review                      | `Security` workflow `dependency-review` job on pull requests                                                                      | New `high`+ dependency additions block the pull request                                          |
 | Dependency audit                       | `Security` workflow `verify-picomatch-mitigation.mjs --audit`                                                                     | High-severity advisories fail the check                                                          |
@@ -31,7 +31,7 @@ sections that follow give the detail for each lane.
   and sensitive-value logging; broad generic SAST remains CodeQL's job.
 - **Workflow validation** uses native actionlint plus offline zizmor with
   high-confidence, medium-or-higher findings as the blocking threshold.
-- **Development-container configuration** uses Trivy v0.72.0 in configuration-only mode against `.devcontainer/`. HIGH/CRITICAL findings block the existing required `security` status after SARIF evidence is uploaded under the `trivy-devcontainer` category.
+- **Development-container configuration** uses Trivy v0.77.0 in configuration-only mode against `.devcontainer/`. HIGH/CRITICAL findings block the existing required `security` status after SARIF evidence is uploaded under the `trivy-devcontainer` category.
 - **Scanner ownership stays narrow**: CodeQL owns broad SAST; dependency review, pnpm audit, and Snyk own dependency risk; GitHub push protection and Gitleaks own secrets. Trivy does not run vulnerability, dependency, license, or secret scanners here.
 - **Secret scanning**: GitHub secret scanning with push protection is expected
   to remain enabled on the canonical repository. `Gitleaks` enforces the same

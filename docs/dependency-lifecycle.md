@@ -104,18 +104,17 @@ Compatibility-sensitive updates must also run the relevant contract or fixture t
 
 ### December 2026 dependency security recovery
 
-The December 9 security recovery pins cross-spawn 7.1.2, tar 8.1.6, glob
-14.0.9, minimatch 11.0.12, and terser 5.51.4. In addition to registry
-audit results, upstream advisories published December 7?9 require the newer
-exact tar, glob and minimatch versions (GHSA-qxp6-2fh7-hvwj,
+Dec 9: cross-spawn 7.1.2, tar 8.1.6, glob 14.0.9, minimatch 11.0.12 and terser
+5.51.4 (registry audit; Dec 7–9 advisories: GHSA-qxp6-2fh7-hvwj,
 GHSA-2h56-6pjq-xv8m, GHSA-c2rc-mfgr-7g6v, GHSA-49wm-jrhm-7jr8).
-These three versions have explicit, version-scoped release-age exceptions;
-revisit each exception after its seven-day maturity period. The general age
-policy, provenance/trust policy, build allowlist and audit gate remain enabled.
-Tar v8 requires Node 22 or later (the repository targets Node 24); its
-Go Task CLI consumer must pass install and archive API compatibility checks.
-Do not infer production exposure or advisory closure from the workspace audit
-alone. Verify the shipped artifact and GitHub alerts independently after merge.
+Dec 30: tar 8.2.2 (GHSA-q375-c72j-q2hj, GHSA-h4px-73qx-fmc4);
+minimatch 11.0.25 (GHSA-p9q2-3w37-w9wr), helper
+`@isaacs/nonrecursive-glob-match@1.1.13` required. Exact security exceptions
+supersede tar/minimatch pins; seven-day maturity: Jan 3 01:00 UTC (tar),
+Jan 1 21:30 UTC (minimatch/helper). Age/trust/build allowlist/audit gates intact.
+Tar v8: Node >=22 (target Node 24); test Go Task CLI install/archive API.
+Audit alone proves neither exposure nor closure: verify shipped VSIX and
+GitHub alerts post-merge.
 
 ### deepmerge advisory: Jest-only non-affected version
 

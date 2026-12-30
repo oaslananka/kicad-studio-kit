@@ -25,9 +25,12 @@ test dependencies (cross-spawn, tar, glob and terser). The dependency update
 addresses public upstream advisories; dependency presence alone does not
 establish that a vulnerable code path is reachable through this extension.
 
-Install a published KiCad Studio update whose release SBOM includes the fixed
-minimatch version (11.0.12 or a later non-affected version). Until such a
-release is available, treat the 2.7.17 package as not yet updated; a clean
-source-tree audit does not establish that the previously published VSIX has
-been remediated. Keep Workspace Trust enabled and avoid untrusted workspaces
-or files when using an older package.
+The December 30 advisory
+[GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
+supersedes that minimatch security floor. Install a published KiCad Studio
+update whose release SBOM includes minimatch 11.0.25 or a later non-affected
+version. Treat any previously published package whose SBOM identifies an
+affected minimatch version as not yet updated; a clean source-tree audit
+does not establish that the published VSIX has been remediated. Keep
+Workspace Trust enabled and avoid untrusted workspaces or files when using
+an affected package.

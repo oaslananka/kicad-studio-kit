@@ -29,11 +29,13 @@ minimumReleaseAgeExclude:
   - qs@6.16.1
   # Previously reviewed transitive dependency security fixes.
   - path-scurry@3.0.0
-  # Exact security releases: GHSA-qxp6-2fh7-hvwj, GHSA-2h56-6pjq-xv8m,
-  # GHSA-c2rc-mfgr-7g6v and GHSA-49wm-jrhm-7jr8. Review after seven days.
-  - tar@8.1.6
+  # GHSA-q375-c72j-q2hj and GHSA-h4px-73qx-fmc4: remove after 2027-01-03 01:00 UTC.
+  - tar@8.2.2
+  # Existing exact glob security release (GHSA-c2rc-mfgr-7g6v).
   - glob@14.0.9
-  - minimatch@11.0.12
+  # GHSA-p9q2-3w37-w9wr and required glob helper: remove after 2027-01-01 21:30 UTC.
+  - minimatch@11.0.25
+  - "@isaacs/nonrecursive-glob-match@1.1.13"
 trustPolicyExclude:
   - "@octokit/endpoint@9.0.6"
   - chokidar@4.0.3
@@ -87,13 +89,13 @@ overrides:
   esbuild: 0.28.2
   glob: 14.0.9
   # GHSA-g3hv-75wg-m249: patch only the vulnerable minimatch 9/10 trees; leave other resolution policies unchanged.
-  "minimatch@9.0.9": 11.0.12
-  "minimatch@10.2.6": 11.0.12
-  "glob>minimatch": 11.0.12
+  "minimatch@9.0.9": 11.0.25
+  "minimatch@10.2.6": 11.0.25
+  "glob>minimatch": 11.0.25
   mocha>serialize-javascript: 7.1.3
   qs: 6.16.1
   # December 2026 security fixes; see exact-version maturity exceptions above.
-  tar: 8.1.9
+  tar: 8.2.2
   cross-spawn: 7.1.2
   terser: 5.51.4
   test-exclude: 8.0.0

@@ -10,13 +10,13 @@
   "vscodeVersion": "1.151.1",
   "kicadVersion": "10.0.9",
   "sourceContractVersion": 5,
-  "sourceFingerprint": "171de7c5d40f052d65fc5ac5f4b1648506ed88eb8f196f9ebe21edf581239058",
+  "sourceFingerprint": "cdbb33b25ce4357a752d7a4749847e023789b840fa5e489c6c1af582a18ab655",
   "screenshots": {
-    "project-tree.png": "ee43f7b5fc8dcfc07b998adfc4b51436efd629162700d3b741c9837274b00b7d",
-    "schematic-viewer.png": "4a1e26e66b1716c568106867dce019c9b6ca6c7199c5dbd66bb059a499572f43",
-    "pcb-viewer.png": "c998290fc2f6351aaccc9fc9df7801c696a7eff4b6411154687f5c0af5b1b7c5",
-    "drc-results.png": "c72fc8bdb1f7ef4f9b1bfa0d737b1028d9fc7ee43e569405bb9eb9d41d5392ef",
-    "bom-table.png": "c207f3536b178e37004f742e5b5fbea61f6eedcc1d220a093e81e434c0e1610a",
-    "mcp-tools-dashboard.png": "a01da31d372544fb7403579a74eb4e84a44edbf70edc293536882525ee3fda2b"
+    "project-tree.png": "534a2ccbbec6463c9940bffd84c8e113fe2032667f6fa3f7f4d77d399097eef8",
+    "schematic-viewer.png": "530e500d31d5414b86882d288f7d00f61871fccc5ffa17114f12c905b474de53",
+    "pcb-viewer.png": "f40fad44e402553f33da40a0da6bfd04ab9f70d53f87f6bde1a9295dc4d4ca5c",
+    "drc-results.png": "cfd02d5d4833a58db4d7116e934eec084d19e7bd1e8ee58bc8bd11d8d620676d",
+    "bom-table.png": "7243f20c84bfe97ba5cef4ddff36c55046a0b92c0b3a1db77db54c4972001ea4",
+    "mcp-tools-dashboard.png": "c51761dceb32ceeb10ed65bc5e3c4dc92b8476d05d61a9a96a42dad3c2c9a115"
   }
 }
