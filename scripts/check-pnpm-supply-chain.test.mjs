@@ -20,7 +20,7 @@ const CANONICAL_WORKSPACE = parseYaml(
   readFileSync(new URL("../pnpm-workspace.yaml", import.meta.url), "utf8"),
 );
 const MINIMUM_RELEASE_AGE_EXCLUDE_ERROR =
-  "pnpm-workspace.yaml minimumReleaseAgeExclude must be limited to version-scoped security exceptions: tmp@0.2.7, nanoid@3.3.18, pnpm@11.11.0, source-map-js@1.2.2, handlebars@4.7.10, follow-redirects@1.16.2, vite@6.4.5, markdown-it@14.3.3, ip-address@10.7.4, fast-uri@3.1.9, serialize-javascript@7.1.3, qs@6.16.1, path-scurry@3.0.0, tar@8.1.6, glob@14.0.9, minimatch@11.0.12";
+  "pnpm-workspace.yaml minimumReleaseAgeExclude must be limited to version-scoped security exceptions: tmp@0.2.7, nanoid@3.3.18, pnpm@11.11.0, source-map-js@1.2.2, handlebars@4.7.10, follow-redirects@1.16.2, vite@6.4.5, markdown-it@14.3.3, ip-address@10.7.4, fast-uri@3.1.9, serialize-javascript@7.1.3, qs@6.16.1, path-scurry@3.0.0, tar@8.2.2, glob@14.0.9, minimatch@11.0.25, @isaacs/nonrecursive-glob-match@1.1.13";
 
 function workspaceFixture(mutate = () => {}) {
   const workspace = structuredClone(CANONICAL_WORKSPACE);
@@ -395,12 +395,12 @@ test("#506 stale js-yaml security override fails validation", () => {
 test("#506 stale tar security override fails validation", () => {
   const repoRoot = createFixture({
     workspace: workspaceFixture((workspace) => {
-      workspace.overrides.tar = "7.5.18";
+      workspace.overrides.tar = "8.2.1";
     }),
   });
   try {
     assert.deepEqual(validatePnpmSupplyChain(repoRoot), [
-      "pnpm-workspace.yaml overrides must pin tar to 8.1.6",
+      "pnpm-workspace.yaml overrides must pin tar to 8.2.2",
     ]);
   } finally {
     rmSync(repoRoot, { recursive: true, force: true });
@@ -536,11 +536,11 @@ test("#554 patched brace-expansion 5 and minimatch 11 preserve API and bound out
   const pnpmRoot = path.resolve("node_modules/.pnpm");
   const require = createRequire(import.meta.url);
   const officialDirectory = readdirSync(pnpmRoot).find((entry) =>
-    entry.startsWith("brace-expansion@5.0.12"),
+    entry.startsWith("brace-expansion@5.1.6"),
   );
   assert.ok(
     officialDirectory,
-    "expected patched brace-expansion 5.0.12 installation",
+    "expected patched brace-expansion 5.1.6 installation",
   );
   const { expand } = require(
     path.join(pnpmRoot, officialDirectory, "node_modules/brace-expansion"),
@@ -570,11 +570,11 @@ test("#554 patched brace-expansion 5 and minimatch 11 preserve API and bound out
     );
   }
   const minimatchDirectory = readdirSync(pnpmRoot).find((entry) =>
-    entry.startsWith("minimatch@11.0.12"),
+    entry.startsWith("minimatch@11.0.25"),
   );
   assert.ok(
     minimatchDirectory,
-    "expected patched minimatch 11.0.12 installation",
+    "expected patched minimatch 11.0.25 installation",
   );
   const minimatchModule = require(
     path.join(pnpmRoot, minimatchDirectory, "node_modules/minimatch"),
@@ -595,12 +595,12 @@ test("GHSA-g3hv-75wg-m249 pins both previously vulnerable minimatch majors", () 
     const errors = validatePnpmSupplyChain(repoRoot);
     assert.ok(
       errors.includes(
-        "pnpm-workspace.yaml overrides must pin minimatch@9.0.9 to 11.0.12",
+        "pnpm-workspace.yaml overrides must pin minimatch@9.0.9 to 11.0.25",
       ),
     );
     assert.ok(
       errors.includes(
-        "pnpm-workspace.yaml overrides must pin minimatch@10.2.6 to 11.0.12",
+        "pnpm-workspace.yaml overrides must pin minimatch@10.2.6 to 11.0.25",
       ),
     );
   } finally {
@@ -652,7 +652,7 @@ test("December 2026 security overrides reject vulnerable cross-spawn, glob, mini
       workspace.overrides["cross-spawn"] = "7.0.6";
       workspace.overrides.glob = "14.0.3";
       workspace.overrides.terser = "5.51.2";
-      workspace.overrides["glob>minimatch"] = "11.0.8";
+      workspace.overrides["glob>minimatch"] = "11.0.24";
     }),
   });
   try {
@@ -661,7 +661,7 @@ test("December 2026 security overrides reject vulnerable cross-spawn, glob, mini
       "cross-spawn": "7.1.2",
       glob: "14.0.9",
       terser: "5.51.4",
-      "glob>minimatch": "11.0.12",
+      "glob>minimatch": "11.0.25",
     })) {
       assert.ok(
         errors.includes(
@@ -682,10 +682,10 @@ test("December 2026 fixed security dependencies are the only resolved versions",
     "cross-spawn": "7.1.2",
     domutils: "4.1.0",
     "es-toolkit": "1.53.1",
-    tar: "8.1.6",
+    tar: "8.2.2",
     glob: "14.0.9",
     "css-what": "8.1.0",
-    minimatch: "11.0.12",
+    minimatch: "11.0.25",
     parse5: "8.1.1",
     terser: "5.51.4",
   };
@@ -716,7 +716,7 @@ test("December 2026 upgraded tar and cross-spawn preserve basic consumer APIs", 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "studio probe with spaces");
 
-  const tar = require("../node_modules/.pnpm/tar@8.1.6/node_modules/tar");
+  const tar = require("../node_modules/.pnpm/tar@8.2.2/node_modules/tar");
   const root = mkdtempSync(path.join(os.tmpdir(), "studio-tar-smoke-"));
   try {
     const source = path.join(root, "source");
