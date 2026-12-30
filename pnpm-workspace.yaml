@@ -87,7 +87,7 @@ overrides:
   esbuild: 0.28.2
   glob: 14.0.9
   # GHSA-g3hv-75wg-m249: patch only the vulnerable minimatch 9/10 trees; leave other resolution policies unchanged.
-  "minimatch@9.0.9": 11.0.12
+  "minimatch@9.0.9": 11.0.25
   "minimatch@10.2.6": 11.0.12
   "glob>minimatch": 11.0.12
   mocha>serialize-javascript: 7.1.3
