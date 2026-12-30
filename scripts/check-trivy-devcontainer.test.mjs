@@ -62,12 +62,28 @@ test("#512 Trivy action and scanner versions remain immutable", () => {
     replaceInFixture(
       root,
       ".github/workflows/security.yml",
-      "TRIVY_VERSION: v0.72.0",
+      "TRIVY_VERSION: v0.77.0",
       "TRIVY_VERSION: latest",
     );
     const errors = validateTrivyDevcontainerPolicy(root);
     assert.ok(errors.some((error) => error.includes("immutable Trivy action")));
-    assert.ok(errors.some((error) => error.includes("Trivy v0.72.0")));
+    assert.ok(errors.some((error) => error.includes("Trivy v0.77.0")));
+  });
+});
+
+test("Trivy policy rejects reverting the reviewed scanner release", () => {
+  withFixture((root) => {
+    replaceInFixture(
+      root,
+      ".github/workflows/security.yml",
+      "TRIVY_VERSION: v0.77.0",
+      "TRIVY_VERSION: v0.72.0",
+    );
+    assert.ok(
+      validateTrivyDevcontainerPolicy(root).some((error) =>
+        error.includes("must pin and pass Trivy v0.77.0 explicitly"),
+      ),
+    );
   });
 });
 
@@ -179,7 +195,7 @@ test("#512 local command, documentation, root check, and Renovate ownership rema
       "",
     );
     writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
-    replaceInFixture(root, "docs/security.md", "Trivy v0.72.0", "Trivy");
+    replaceInFixture(root, "docs/security.md", "Trivy v0.77.0", "Trivy");
     const renovatePath = path.join(root, "renovate.json");
     const renovate = JSON.parse(readFileSync(renovatePath, "utf8"));
     renovate.customManagers = [];
@@ -187,7 +203,7 @@ test("#512 local command, documentation, root check, and Renovate ownership rema
     const errors = validateTrivyDevcontainerPolicy(root);
     assert.ok(errors.some((error) => error.includes("root check")));
     assert.ok(errors.some((error) => error.includes("local Trivy command")));
-    assert.ok(errors.some((error) => error.includes("document Trivy v0.72.0")));
+    assert.ok(errors.some((error) => error.includes("document Trivy v0.77.0")));
     assert.ok(errors.some((error) => error.includes("Renovate")));
   });
 });
