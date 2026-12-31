@@ -143,9 +143,11 @@ test.describe('KiCad Studio marketplace captures', () => {
         session.page,
         'KiCad Studio: Focus on MCP & Tools View'
       );
-      await expect(session.page.locator('body')).toContainText('MCP', {
-        timeout: 10000
-      });
+      // The status bar always says "MCP", so wait for the view's own rows.
+      await expect(session.page.locator('.sidebar')).toContainText(
+        'Compatibility dashboard',
+        { timeout: 60000 }
+      );
       await capture(session, 'mcp-tools-dashboard.png');
 
       writeCaptureManifest();
