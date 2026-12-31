@@ -17,7 +17,7 @@ const EXPECTED_SCRIPTS = {
   "check:security-tooling":
     "node scripts/check-security-tooling.mjs && node --test scripts/check-security-tooling.test.mjs",
   "security:workflows":
-    "actionlint -config-file .github/actionlint.yaml && uvx --from zizmor==1.28.0 zizmor --config .github/zizmor.yml --offline --strict-collection --format plain --min-severity medium --min-confidence high .",
+    "actionlint -config-file .github/actionlint.yaml && uvx --from zizmor==1.33.1 zizmor --config .github/zizmor.yml --offline --strict-collection --format plain --min-severity medium --min-confidence high .",
   "security:semgrep":
     "uvx --from semgrep==1.170.0 semgrep scan --config .semgrep/semgrep.yml --error --metrics=off apps/vscode-extension/src apps/vscode-extension/scripts packages scripts",
   "test:semgrep-rules":
@@ -78,7 +78,7 @@ function validatePackageScripts(packageJson) {
     scripts["security:workflows"] !== EXPECTED_SCRIPTS["security:workflows"]
   ) {
     errors.push(
-      "package.json must pin actionlint plus zizmor 1.28.0 in the deterministic workflow-security command",
+      "package.json must pin actionlint plus zizmor 1.33.1 in the deterministic workflow-security command",
     );
   }
   if (scripts["security:semgrep"] !== EXPECTED_SCRIPTS["security:semgrep"]) {
@@ -271,8 +271,8 @@ function validateRenovate(renovate) {
 
 function validateSecurityDocs(securityDocs) {
   const errors = [];
-  if (!securityDocs.includes("zizmor 1.28.0")) {
-    errors.push("docs/security.md must document the pinned zizmor 1.28.0 gate");
+  if (!securityDocs.includes("zizmor 1.33.1")) {
+    errors.push("docs/security.md must document the pinned zizmor 1.33.1 gate");
   }
   if (securityDocs.includes("zizmor 1.27.0")) {
     errors.push("docs/security.md must not reference yanked zizmor 1.27.0");
