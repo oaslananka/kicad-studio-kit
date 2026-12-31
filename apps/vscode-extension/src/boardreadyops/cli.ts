@@ -1,7 +1,9 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
+import * as path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type * as vscode from 'vscode';
 import { isWorkspaceTrusted } from '../utils/workspaceTrust';
+import { resolveNpxInvocation } from './invocation';
 
 export interface BoardReadyOpsCommandResult {
   stdout: string;
@@ -12,10 +14,33 @@ export interface BoardReadyOpsCommandResult {
 const BOARDREADYOPS_TIMEOUT_MS = 5 * 60 * 1000;
 const BOARDREADYOPS_OUTPUT_LIMIT_BYTES = 4 * 1024 * 1024;
 
+export interface BoardReadyOpsCommandOptions {
+  timeoutMs?: number;
+  /** Background checks pass `false` so npx never downloads the package. */
+  allowInstall?: boolean;
+}
+
+// Killing npx alone leaves the CLI running on Windows, holding its pipes open.
+function terminate(child: ChildProcess): void {
+  if (process.platform !== 'win32' || child.pid === undefined) {
+    child.kill();
+    return;
+  }
+  const taskkill = path.win32.join(
+    process.env['SystemRoot'] ?? 'C:\\Windows',
+    'System32',
+    'taskkill.exe'
+  );
+  execFile(taskkill, ['/pid', String(child.pid), '/t', '/f'], (error) => {
+    if (error) child.kill();
+  });
+}
+
 export function runBoardReadyOpsCommand(
   projectPath: string,
   args: string[],
-  token?: vscode.CancellationToken
+  token?: vscode.CancellationToken,
+  options: BoardReadyOpsCommandOptions = {}
 ): Promise<BoardReadyOpsCommandResult> {
   // This is also called by the manufacturing release gate, not only commands.
   if (!isWorkspaceTrusted()) {
@@ -28,8 +53,12 @@ export function runBoardReadyOpsCommand(
   }
 
   return new Promise((resolve, reject) => {
-    const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-    const child = spawn(cmd, ['boardreadyops', ...args], {
+    const npx = resolveNpxInvocation([
+      ...(options.allowInstall === false ? ['--no'] : []),
+      'boardreadyops',
+      ...args
+    ]);
+    const child = spawn(npx.command, npx.args, {
       cwd: projectPath,
       env: { ...process.env },
       shell: false
@@ -46,12 +75,12 @@ export function runBoardReadyOpsCommand(
 
     const stop = (reason: Error): void => {
       failure ??= reason;
-      child.kill();
+      terminate(child);
     };
 
     const timeout = setTimeout(
       () => stop(new Error('BoardReadyOps command timed out.')),
-      BOARDREADYOPS_TIMEOUT_MS
+      options.timeoutMs ?? BOARDREADYOPS_TIMEOUT_MS
     );
     timeout.unref();
     const disposable = token?.onCancellationRequested(() =>

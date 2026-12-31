@@ -1,4 +1,5 @@
 import * as childProcess from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { McpToolsProvider } from '../../src/mcp/mcpToolsProvider';
 import type {
   McpConnectionState,
@@ -6,7 +7,10 @@ import type {
 } from '../../src/types';
 import { __setConfiguration } from './vscodeMock';
 
-jest.mock('node:child_process', () => ({ execFile: jest.fn() }));
+jest.mock('node:child_process', () => ({
+  execFile: jest.fn(),
+  spawn: jest.fn()
+}));
 
 jest.mock('vscode', () => jest.requireActual('./vscodeMock'), {
   virtual: true
@@ -363,8 +367,7 @@ describe('McpToolsProvider', () => {
         "Raw advertised capabilities > Resources > project://active ::",
         "Raw advertised capabilities > Prompts :: 1",
         "Raw advertised capabilities > Prompts > manufacturing-review ::",
-        "BoardReadyOps :: unavailable",
-        "BoardReadyOps > CLI :: not found",
+        "BoardReadyOps :: disabled",
         "BoardReadyOps > Configure Checks ::",
         "BoardReadyOps > Open Documentation ::",
       ]
@@ -373,6 +376,9 @@ describe('McpToolsProvider', () => {
 
   describe('BoardReadyOps integration', () => {
     it('handles absent CLI state', () => {
+      __setConfiguration({
+        'kicadstudio.boardReadyOps.enabled': true
+      });
       const provider = providerForState(connectedState({ tools: [] }), {
         installed: false,
         healthy: false,
@@ -409,7 +415,45 @@ describe('McpToolsProvider', () => {
       const broNode = child(children, 'BoardReadyOps');
       const item = provider.getTreeItem(broNode);
       expect(item.description).toBe('disabled');
-      expect(item.tooltip).toBe('BoardReadyOps preflight checks: active');
+      expect(item.tooltip).toContain('kicadstudio.boardReadyOps.enabled');
+      expect(labels(provider.getChildren(broNode))).toEqual([
+        'Configure Checks',
+        'Open Documentation'
+      ]);
+    });
+
+    it('starts no process while BoardReadyOps is disabled', async () => {
+      __setConfiguration({ 'kicadstudio.boardReadyOps.enabled': false });
+
+      const provider = new McpToolsProvider({
+        getState: () => connectedState({ tools: [] })
+      });
+      provider.refresh();
+      await runBoardReadyOpsStatusCheck(provider);
+
+      expect(childProcess.spawn).not.toHaveBeenCalled();
+      expect(childProcess.execFile).not.toHaveBeenCalled();
+      expect(provider.broStatus.installed).toBe(false);
+    });
+
+    it('probes an enabled BoardReadyOps without allowing an install', async () => {
+      __setConfiguration({ 'kicadstudio.boardReadyOps.enabled': true });
+      mockBoardReadyOpsProcess('', 1);
+      const provider = providerForState(connectedState({ tools: [] }));
+
+      await runBoardReadyOpsStatusCheck(provider);
+
+      const args = (childProcess.spawn as unknown as jest.Mock).mock
+        .calls[0]?.[1] as string[];
+      expect(args.slice(-5)).toEqual([
+        '--no',
+        'boardreadyops',
+        'doctor',
+        '--format',
+        'json'
+      ]);
+      expect(provider.broStatus.installed).toBe(false);
+      expect(provider.broStatus.message).toContain('never downloads');
     });
 
     it('handles healthy/available state', () => {
@@ -531,30 +575,20 @@ describe('McpToolsProvider', () => {
     });
 
     it('fails closed in the live provider when the doctor contract is incompatible', async () => {
-      const execFileMock = childProcess.execFile as unknown as jest.Mock;
-      execFileMock.mockImplementation(
-        (
-          _command: string,
-          _args: string[],
-          _options: unknown,
-          callback: (err: Error | null, stdout: string, stderr: string) => void
-        ) => {
-          callback(
-            null,
-            JSON.stringify({
-              schemaVersion: 2,
-              tool: { name: 'boardreadyops', version: '1.37.0' },
-              checks: []
-            }),
-            ''
-          );
-        }
+      __setConfiguration({ 'kicadstudio.boardReadyOps.enabled': true });
+      mockBoardReadyOpsProcess(
+        JSON.stringify({
+          schemaVersion: 2,
+          tool: { name: 'boardreadyops', version: '1.37.0' },
+          checks: []
+        }),
+        0
       );
       const provider = providerForState(connectedState({ tools: [] }));
 
       await runBoardReadyOpsStatusCheck(provider);
 
-      expect(execFileMock).toHaveBeenCalledTimes(1);
+      expect(childProcess.spawn).toHaveBeenCalledTimes(1);
       expect(provider.broStatus).toEqual({
         installed: true,
         version: '1.37.0',
@@ -755,6 +789,21 @@ function flattenTree(
     return children.length
       ? [current, ...flattenTree(provider, childNode, `${label} > `)]
       : [current];
+  });
+}
+
+function mockBoardReadyOpsProcess(stdout: string, exitCode: number): void {
+  (childProcess.spawn as unknown as jest.Mock).mockImplementation(() => {
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill: jest.fn()
+    });
+    process.nextTick(() => {
+      child.stdout.emit('data', Buffer.from(stdout));
+      child.emit('close', exitCode);
+    });
+    return child;
   });
 }
 

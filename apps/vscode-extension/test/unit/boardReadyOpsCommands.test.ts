@@ -1,6 +1,10 @@
 jest.mock('node:child_process', () => ({
   spawn: jest.fn()
 }));
+// Launch resolution is platform specific and covered by its own tests.
+jest.mock('../../src/boardreadyops/invocation', () => ({
+  resolveNpxInvocation: (args: string[]) => ({ command: 'npx', args })
+}));
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';

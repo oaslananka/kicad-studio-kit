@@ -1,6 +1,10 @@
 jest.mock('node:child_process', () => ({
   spawn: jest.fn()
 }));
+// Launch resolution is platform specific and covered by its own tests.
+jest.mock('../../src/boardreadyops/invocation', () => ({
+  resolveNpxInvocation: (args: string[]) => ({ command: 'npx', args })
+}));
 
 import { EventEmitter } from 'node:events';
 import * as childProcess from 'node:child_process';
@@ -44,7 +48,7 @@ describe('runBoardReadyOpsCommand', () => {
       exitCode: 1
     });
     expect(childProcess.spawn).toHaveBeenCalledWith(
-      expect.stringMatching(/^npx(?:\.cmd)?$/),
+      'npx',
       ['boardreadyops', 'doctor', '--format', 'json'],
       expect.objectContaining({ cwd: '/project', shell: false })
     );
@@ -107,6 +111,22 @@ describe('runBoardReadyOpsCommand', () => {
       } as never)
     ).rejects.toThrow('cancelled');
     expect(childProcess.spawn).not.toHaveBeenCalled();
+  });
+
+  it('passes `--no` so a background check cannot install the package', async () => {
+    const child = createChild();
+    (childProcess.spawn as unknown as jest.Mock).mockReturnValue(child);
+    const result = runBoardReadyOpsCommand('/project', ['doctor'], undefined, {
+      allowInstall: false
+    });
+    child.emit('close', 0);
+    await result;
+
+    expect(childProcess.spawn).toHaveBeenCalledWith(
+      'npx',
+      ['--no', 'boardreadyops', 'doctor'],
+      expect.objectContaining({ shell: false })
+    );
   });
 
   it('rejects a process terminated without an exit code', async () => {
