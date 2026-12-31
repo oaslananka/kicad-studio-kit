@@ -47,6 +47,17 @@ describe('resolveNpxInvocation', () => {
     });
   });
 
+  it('passes over PATH entries without npx', () => {
+    expect(
+      resolveNpxInvocation(
+        [],
+        'win32',
+        { PATH: 'C:\\Tools;C:\\Volta' },
+        (file) => file === 'C:\\Volta\\npx.exe'
+      )
+    ).toEqual({ command: 'C:\\Volta\\npx.exe', args: [] });
+  });
+
   it('uses a native npx.exe shim directly', () => {
     expect(resolveOnWindows('C:\\Volta', ['C:\\Volta\\npx.exe'])).toEqual({
       command: 'C:\\Volta\\npx.exe',

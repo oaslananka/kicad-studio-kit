@@ -1,4 +1,5 @@
 jest.mock('node:child_process', () => ({
+  execFile: jest.fn(),
   spawn: jest.fn()
 }));
 // Launch resolution is platform specific and covered by its own tests.
@@ -128,6 +129,49 @@ describe('runBoardReadyOpsCommand', () => {
       expect.objectContaining({ shell: false })
     );
   });
+
+  it.each([
+    ['D:\\Win', 'D:\\Win\\System32\\taskkill.exe', null, 0],
+    [undefined, 'C:\\Windows\\System32\\taskkill.exe', new Error('denied'), 1]
+  ])(
+    'stops the process tree on Windows (SystemRoot %s)',
+    async (systemRoot, taskkill, failure, directKills) => {
+      const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      const originalRoot = process.env['SystemRoot'];
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      if (systemRoot === undefined) delete process.env['SystemRoot'];
+      else process.env['SystemRoot'] = systemRoot;
+      try {
+        const child = Object.assign(createChild(), { pid: 1234 });
+        (childProcess.spawn as unknown as jest.Mock).mockReturnValue(child);
+        (childProcess.execFile as unknown as jest.Mock).mockImplementation(
+          (_file, _args, callback: (error: Error | null) => void) =>
+            callback(failure)
+        );
+        let cancel: (() => void) | undefined;
+        const result = runBoardReadyOpsCommand('/project', ['run'], {
+          onCancellationRequested: (handler: () => void) => {
+            cancel = handler;
+            return { dispose: jest.fn() };
+          }
+        } as never);
+        cancel?.();
+        child.emit('close', null);
+
+        await expect(result).rejects.toThrow('cancelled');
+        expect(childProcess.execFile).toHaveBeenCalledWith(
+          taskkill,
+          ['/pid', '1234', '/t', '/f'],
+          expect.any(Function)
+        );
+        expect(child.kill).toHaveBeenCalledTimes(directKills);
+      } finally {
+        Object.defineProperty(process, 'platform', platform);
+        if (originalRoot === undefined) delete process.env['SystemRoot'];
+        else process.env['SystemRoot'] = originalRoot;
+      }
+    }
+  );
 
   it('rejects a process terminated without an exit code', async () => {
     const child = createChild();

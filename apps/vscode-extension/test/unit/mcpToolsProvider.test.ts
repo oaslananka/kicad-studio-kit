@@ -6,6 +6,7 @@ import type {
   McpServerInfoContract
 } from '../../src/types';
 import { __setConfiguration } from './vscodeMock';
+import { boardReadyOpsDoctorContract } from './boardReadyOpsFixtures';
 
 jest.mock('node:child_process', () => ({
   execFile: jest.fn(),
@@ -436,6 +437,26 @@ describe('McpToolsProvider', () => {
       expect(provider.broStatus.installed).toBe(false);
     });
 
+    it('reports the version and advertised rules of an installed CLI', async () => {
+      __setConfiguration({ 'kicadstudio.boardReadyOps.enabled': true });
+      mockBoardReadyOpsProcess(
+        JSON.stringify(boardReadyOpsDoctorContract()),
+        0
+      );
+      mockBoardReadyOpsProcess(
+        JSON.stringify({
+          $defs: { ruleId: { oneOf: [{ enum: ['bom.missing-mpn'] }] } }
+        }),
+        0
+      );
+      const provider = providerForState(connectedState({ tools: [] }));
+
+      await runBoardReadyOpsStatusCheck(provider);
+
+      expect(provider.broStatus.installed).toBe(true);
+      expect(provider.broStatus.tools).toEqual(['bom.missing-mpn']);
+    });
+
     it('probes an enabled BoardReadyOps without allowing an install', async () => {
       __setConfiguration({ 'kicadstudio.boardReadyOps.enabled': true });
       mockBoardReadyOpsProcess('', 1);
@@ -793,7 +814,7 @@ function flattenTree(
 }
 
 function mockBoardReadyOpsProcess(stdout: string, exitCode: number): void {
-  (childProcess.spawn as unknown as jest.Mock).mockImplementation(() => {
+  (childProcess.spawn as unknown as jest.Mock).mockImplementationOnce(() => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
