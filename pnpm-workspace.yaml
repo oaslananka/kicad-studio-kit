@@ -80,7 +80,7 @@ overrides:
   "nanoid@3.3.17": 3.3.19
   "@vscode/vsce>keytar": "-"
   encoding-sniffer: 1.0.2
-  js-yaml: 4.3.2
+  js-yaml: 4.3.3
   "@xmldom/xmldom": 0.9.12
   exceljs>archiver: 8.0.0
   exceljs>fast-csv: 5.0.7
