@@ -470,6 +470,9 @@ export async function activate(
       ) {
         void pcmLibraryProvider.refresh();
       }
+      if (event.affectsConfiguration(SETTINGS.boardReadyOpsEnabled)) {
+        mcpToolsProvider.refresh();
+      }
       if (event.affectsConfiguration(SETTINGS.logLevel)) {
         logger.refreshLevel();
       }

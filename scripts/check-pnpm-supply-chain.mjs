@@ -30,6 +30,8 @@ const ALLOWED_TRUST_POLICY_EXCLUDES = [
   "@octokit/endpoint@9.0.6",
   "chokidar@4.0.3",
 ];
+// Reviewed exact pins. When Renovate bumps one, update it here and in the test in
+// the same pull request. Do not automate that edit: a bump would approve itself.
 const REQUIRED_SECURITY_OVERRIDES = Object.freeze({
   // GHSA-rfgr-cjwv-66j6: upgrade each affected major without crossing majors.
   "semver@>=5.0.0 <5.7.3": "5.7.3",
@@ -72,6 +74,7 @@ const REQUIRED_SECURITY_OVERRIDES = Object.freeze({
   vite: "6.4.6",
   "markdown-it": "14.3.3",
 });
+const SUPPLY_CHAIN_CI_COMMAND = "corepack pnpm run check:supply-chain";
 const FORBIDDEN_PNPM_SETTINGS = [
   "minimumReleaseAge",
   "minimumReleaseAgeExclude",
@@ -261,6 +264,28 @@ function validateSecurityWorkflow(errors, workflow) {
   }
 }
 
+// Renovate bumps overrides without touching the reviewed pins above, so this
+// checker has to run in a job that the required status check depends on.
+function validateRequiredCiGate(errors, workflow) {
+  const metadata = workflow?.jobs?.metadata;
+  const runsCheck = (metadata?.steps ?? []).some(
+    (step) =>
+      step?.run === SUPPLY_CHAIN_CI_COMMAND &&
+      step.if === undefined &&
+      step["continue-on-error"] === undefined,
+  );
+  assertCondition(
+    errors,
+    runsCheck && metadata["continue-on-error"] === undefined,
+    `ci.yml metadata job must run ${SUPPLY_CHAIN_CI_COMMAND} as a blocking, unconditional step`,
+  );
+  assertCondition(
+    errors,
+    [workflow?.jobs?.required?.needs ?? []].flat().includes("metadata"),
+    "ci.yml required job must depend on the metadata job",
+  );
+}
+
 function validateWorkflowPackageManagers(errors, repoRoot) {
   const directory = ".github/workflows";
   let workflows;
@@ -350,12 +375,14 @@ export function validatePnpmSupplyChain(repoRoot = DEFAULT_REPO_ROOT) {
     ".github/workflows/security.yml",
     errors,
   );
+  const ciWorkflow = readYaml(repoRoot, ".github/workflows/ci.yml", errors);
   validateWorkspace(errors, workspace);
   validatePackageJson(errors, rootPackage);
   validateWorkspacePackageManagers(errors, repoRoot, workspace, rootPackage);
   validateRenovate(errors, renovate);
   validateNpmrc(errors, npmrc);
   validateSecurityWorkflow(errors, securityWorkflow);
+  validateRequiredCiGate(errors, ciWorkflow);
   validateWorkflowPackageManagers(errors, repoRoot);
 
   return errors;

@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import { execFile } from 'node:child_process';
 import semver from 'semver';
 import { COMMANDS, SETTINGS } from '../constants';
 import type {
@@ -12,6 +11,7 @@ import type { McpConnectionAdapter } from './mcpToolAdapter';
 import { readConfiguredMcpProfile } from '../commands/mcpProfilePicker';
 import { COMPATIBILITY_MATRIX } from './compatibilityMatrix';
 import { describeMcpCompatibility, getMcpCompatStatus } from './compat';
+import { runBoardReadyOpsCommand } from '../boardreadyops/cli';
 import { discoverBoardReadyOpsContract } from '../boardreadyops/contract';
 
 type McpToolsNode = {
@@ -56,6 +56,8 @@ type CompatibilityDashboard = {
   fileBackedReadAvailable: boolean;
   liveContextUnavailable: boolean;
 };
+
+const BOARDREADYOPS_PROBE_TIMEOUT_MS = 5000;
 
 const REQUIRED_EXTENSION_TOOLS = [
   'kicad_get_version',
@@ -115,6 +117,15 @@ export class McpToolsProvider implements vscode.TreeDataProvider<McpToolsNode> {
     if (this.isCheckingBro) {
       return;
     }
+    if (!isBoardReadyOpsEnabled()) {
+      this.broStatus = {
+        installed: false,
+        healthy: false,
+        message: 'BoardReadyOps is disabled.',
+        tools: []
+      };
+      return;
+    }
     if (!vscode.workspace.isTrusted) {
       this.broStatus = {
         installed: false,
@@ -138,46 +149,24 @@ export class McpToolsProvider implements vscode.TreeDataProvider<McpToolsNode> {
       return;
     }
 
-    const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-
-    // First, run npx boardreadyops doctor --format json to get installation, version, and health status
-    const runDoctor = (): Promise<{ stdout: string; stderr: string }> => {
-      return new Promise((resolve, reject) => {
-        execFile(
-          cmd,
-          ['boardreadyops', 'doctor', '--format', 'json'],
-          { cwd: projectPath, encoding: 'utf8', timeout: 5000 },
-          (error, stdout, stderr) => {
-            if (error) {
-              reject(error);
-            } else {
-              resolve({ stdout: stdout ?? '', stderr: stderr ?? '' });
-            }
-          }
+    // Background check: it must never download or install anything.
+    const runProbe = async (args: string[]): Promise<string> => {
+      const { stdout, stderr, exitCode } = await runBoardReadyOpsCommand(
+        projectPath,
+        args,
+        undefined,
+        { timeoutMs: BOARDREADYOPS_PROBE_TIMEOUT_MS, allowInstall: false }
+      );
+      if (exitCode !== 0) {
+        throw new Error(
+          `BoardReadyOps CLI is unavailable; the status check never downloads it. ${stderr.trim()}`
         );
-      });
-    };
-
-    // Second, run npx boardreadyops schema findings to get list of rules
-    const runSchema = (): Promise<{ stdout: string; stderr: string }> => {
-      return new Promise((resolve, reject) => {
-        execFile(
-          cmd,
-          ['boardreadyops', 'schema', 'findings'],
-          { cwd: projectPath, encoding: 'utf8', timeout: 5000 },
-          (error, stdout, stderr) => {
-            if (error) {
-              reject(error);
-            } else {
-              resolve({ stdout: stdout ?? '', stderr: stderr ?? '' });
-            }
-          }
-        );
-      });
+      }
+      return stdout;
     };
 
     try {
-      const { stdout: docStdout } = await runDoctor();
+      const docStdout = await runProbe(['doctor', '--format', 'json']);
       const contract = discoverBoardReadyOpsContract(docStdout);
       const version = contract.version;
       if (!contract.compatible) {
@@ -214,7 +203,7 @@ export class McpToolsProvider implements vscode.TreeDataProvider<McpToolsNode> {
 
       let tools: string[] = [];
       try {
-        const { stdout: schemaStdout } = await runSchema();
+        const schemaStdout = await runProbe(['schema', 'findings']);
         const schema = JSON.parse(schemaStdout.trim());
         const enumList = schema?.$defs?.ruleId?.oneOf?.[0]?.enum;
         if (Array.isArray(enumList)) {
@@ -1159,6 +1148,12 @@ function isVersionDegraded(version: string): boolean {
   );
 }
 
+function isBoardReadyOpsEnabled(): boolean {
+  return vscode.workspace
+    .getConfiguration()
+    .get<boolean>(SETTINGS.boardReadyOpsEnabled, false);
+}
+
 function boardReadyOpsNode(status: {
   installed: boolean;
   version?: string;
@@ -1166,9 +1161,16 @@ function boardReadyOpsNode(status: {
   message?: string;
   tools: string[];
 }): McpToolsNode {
-  const enabled = vscode.workspace
-    .getConfiguration()
-    .get<boolean>(SETTINGS.boardReadyOpsEnabled, false);
+  if (!isBoardReadyOpsEnabled()) {
+    return {
+      label: 'BoardReadyOps',
+      description: 'disabled',
+      tooltip: `Enable ${SETTINGS.boardReadyOpsEnabled} to run readiness checks.`,
+      icon: 'circle-slash',
+      collapsedByDefault: true,
+      children: boardReadyOpsSettingsActions()
+    };
+  }
 
   if (!status.installed) {
     return {
@@ -1181,18 +1183,7 @@ function boardReadyOpsNode(status: {
       collapsedByDefault: true,
       children: [
         dashboardField('CLI', 'not found', undefined, 'warning'),
-        actionNode(
-          'Configure Checks',
-          COMMANDS.boardReadyOpsConfigure,
-          'Open BoardReadyOps extension settings',
-          'gear'
-        ),
-        actionNode(
-          'Open Documentation',
-          COMMANDS.boardReadyOpsOpenDocs,
-          'Open BoardReadyOps documentation',
-          'book'
-        )
+        ...boardReadyOpsSettingsActions()
       ]
     };
   }
@@ -1249,6 +1240,21 @@ function boardReadyOpsNode(status: {
       'Show last BoardReadyOps run report',
       'report'
     ),
+    ...boardReadyOpsSettingsActions()
+  ];
+
+  return {
+    label: 'BoardReadyOps',
+    description: healthy ? `v${status.version}` : 'degraded',
+    tooltip: `BoardReadyOps preflight checks: ${healthy ? 'active' : 'degraded'}`,
+    icon: healthy ? 'verified' : 'warning',
+    collapsedByDefault: healthy,
+    children
+  };
+}
+
+function boardReadyOpsSettingsActions(): McpToolsNode[] {
+  return [
     actionNode(
       'Configure Checks',
       COMMANDS.boardReadyOpsConfigure,
@@ -1262,17 +1268,4 @@ function boardReadyOpsNode(status: {
       'book'
     )
   ];
-
-  return {
-    label: 'BoardReadyOps',
-    description: enabled
-      ? healthy
-        ? `v${status.version}`
-        : 'degraded'
-      : 'disabled',
-    tooltip: `BoardReadyOps preflight checks: ${healthy ? 'active' : 'degraded'}`,
-    icon: healthy ? 'verified' : 'warning',
-    collapsedByDefault: healthy,
-    children
-  };
 }
