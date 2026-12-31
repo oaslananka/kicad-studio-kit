@@ -28,6 +28,22 @@ function workspaceFixture(mutate = () => {}) {
   return stringifyYaml(workspace);
 }
 
+const CI_GATE_ERROR =
+  "ci.yml metadata job must run corepack pnpm run check:supply-chain as a blocking, unconditional step";
+
+function ciFixture(mutate = () => {}) {
+  const workflow = {
+    jobs: {
+      metadata: {
+        steps: [{ run: "corepack pnpm run check:supply-chain" }],
+      },
+      required: { needs: ["ci-lanes", "metadata"] },
+    },
+  };
+  mutate(workflow.jobs);
+  return stringifyYaml(workflow);
+}
+
 function createFixture(overrides = {}) {
   const repoRoot = mkdtempSync(path.join(os.tmpdir(), "pnpm-supply-chain-"));
   mkdirSync(path.join(repoRoot, ".github/workflows"), { recursive: true });
@@ -89,6 +105,10 @@ function createFixture(overrides = {}) {
     overrides.npmrc ?? "audit=true\n",
   );
   writeFileSync(
+    path.join(repoRoot, ".github/workflows/ci.yml"),
+    overrides.ciWorkflow ?? ciFixture(),
+  );
+  writeFileSync(
     path.join(repoRoot, ".github/workflows/security.yml"),
     overrides.securityWorkflow ??
       [
@@ -121,7 +141,7 @@ test("fixture with expected supply-chain settings passes", () => {
 
 test("CI package manager follows the manifest without mismatch suppression", () => {
   const repoRoot = createFixture();
-  const workflow = path.join(repoRoot, ".github/workflows/ci.yml");
+  const workflow = path.join(repoRoot, ".github/workflows/package.yml");
   try {
     writeFileSync(
       workflow,
@@ -133,8 +153,8 @@ test("CI package manager follows the manifest without mismatch suppression", () 
       "env:\n  pnpm_config_pm_on_fail: ignore\nsteps:\n  - run: corepack prepare pnpm@11.6.0 --activate\n",
     );
     const expected = [
-      ".github/workflows/ci.yml must use the project packageManager pin, not a hard-coded Corepack pnpm activation",
-      ".github/workflows/ci.yml must not suppress pnpm packageManager version mismatches",
+      ".github/workflows/package.yml must use the project packageManager pin, not a hard-coded Corepack pnpm activation",
+      ".github/workflows/package.yml must not suppress pnpm packageManager version mismatches",
     ];
     assert.deepEqual(validatePnpmSupplyChain(repoRoot), expected);
     writeFileSync(
@@ -378,17 +398,19 @@ test("#506 missing brace-expansion security overrides fail validation", () => {
 });
 
 test("#506 stale js-yaml security override fails validation", () => {
-  const repoRoot = createFixture({
-    workspace: workspaceFixture((workspace) => {
-      workspace.overrides["js-yaml"] = "4.2.0";
-    }),
-  });
-  try {
-    assert.deepEqual(validatePnpmSupplyChain(repoRoot), [
-      "pnpm-workspace.yaml overrides must pin js-yaml to 4.3.2",
-    ]);
-  } finally {
-    rmSync(repoRoot, { recursive: true, force: true });
+  for (const stale of ["4.2.0", "4.3.2"]) {
+    const repoRoot = createFixture({
+      workspace: workspaceFixture((workspace) => {
+        workspace.overrides["js-yaml"] = stale;
+      }),
+    });
+    try {
+      assert.deepEqual(validatePnpmSupplyChain(repoRoot), [
+        "pnpm-workspace.yaml overrides must pin js-yaml to 4.3.3",
+      ]);
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
   }
 });
 
@@ -685,6 +707,7 @@ test("December 2026 fixed security dependencies are the only resolved versions",
     tar: "8.2.2",
     glob: "14.0.9",
     "css-what": "8.1.0",
+    "js-yaml": "4.3.3",
     minimatch: "11.0.25",
     parse5: "8.1.1",
     terser: "5.51.4",
@@ -913,4 +936,45 @@ test("GHSA-6746-99mh-37fc and GHSA-mc5p-3gj7-h877 pin patched axios and es-toolk
     commitlintLoadRequire("es-toolkit/package.json").version,
     "1.53.1",
   );
+});
+
+test("#1124 the required CI gate cannot drop or soften the supply-chain check", () => {
+  const softened = [
+    (jobs) => {
+      jobs.metadata.steps = [];
+    },
+    (jobs) => {
+      jobs.metadata.steps[0].if = "github.event_name == 'push'";
+    },
+    (jobs) => {
+      jobs.metadata.steps[0]["continue-on-error"] = true;
+    },
+    (jobs) => {
+      jobs.metadata.steps[0].run += " || true";
+    },
+    (jobs) => {
+      jobs.metadata["continue-on-error"] = true;
+    },
+  ];
+  for (const mutate of softened) {
+    const repoRoot = createFixture({ ciWorkflow: ciFixture(mutate) });
+    try {
+      assert.deepEqual(validatePnpmSupplyChain(repoRoot), [CI_GATE_ERROR]);
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
+  }
+
+  const detached = createFixture({
+    ciWorkflow: ciFixture((jobs) => {
+      jobs.required.needs = ["ci-lanes"];
+    }),
+  });
+  try {
+    assert.deepEqual(validatePnpmSupplyChain(detached), [
+      "ci.yml required job must depend on the metadata job",
+    ]);
+  } finally {
+    rmSync(detached, { recursive: true, force: true });
+  }
 });
