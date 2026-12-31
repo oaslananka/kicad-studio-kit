@@ -1,3 +1,7 @@
+---
+search: false
+---
+
 # Best Practices Questionnaire Fill Guide
 
 This file preserves the maintainer-facing OpenSSF Best Practices questionnaire evidence for project `13405` from the MIT-licensed period.

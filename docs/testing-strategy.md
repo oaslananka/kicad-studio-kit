@@ -1,3 +1,7 @@
+---
+search: false
+---
+
 # Testing Strategy
 
 OASLANA-35 / GitHub issue #36 defines the maximum automated test strategy for
