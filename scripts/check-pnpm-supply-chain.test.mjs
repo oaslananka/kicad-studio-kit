@@ -20,7 +20,7 @@ const CANONICAL_WORKSPACE = parseYaml(
   readFileSync(new URL("../pnpm-workspace.yaml", import.meta.url), "utf8"),
 );
 const MINIMUM_RELEASE_AGE_EXCLUDE_ERROR =
-  "pnpm-workspace.yaml minimumReleaseAgeExclude must be limited to version-scoped security exceptions: tmp@0.2.7, nanoid@3.3.18, pnpm@11.11.0, source-map-js@1.2.2, handlebars@4.7.10, follow-redirects@1.16.2, vite@6.4.5, markdown-it@14.3.3, ip-address@10.7.4, fast-uri@3.1.9, serialize-javascript@7.1.3, qs@6.16.1, path-scurry@3.0.0, tar@8.2.2, glob@14.0.9, minimatch@11.0.25, @isaacs/nonrecursive-glob-match@1.1.13";
+  "pnpm-workspace.yaml minimumReleaseAgeExclude must be limited to version-scoped security exceptions: tmp@0.2.7, nanoid@3.3.18, pnpm@11.11.0, source-map-js@1.2.2, handlebars@4.7.10, follow-redirects@1.16.2, vite@6.4.5, markdown-it@14.3.3, ip-address@10.7.4, fast-uri@3.1.9, serialize-javascript@7.1.3, qs@6.16.1, tar@8.2.2, glob@15.0.14, minimatch@11.0.25, @isaacs/nonrecursive-glob-match@1.1.13";
 
 function workspaceFixture(mutate = () => {}) {
   const workspace = structuredClone(CANONICAL_WORKSPACE);
@@ -681,7 +681,7 @@ test("December 2026 security overrides reject vulnerable cross-spawn, glob, mini
     const errors = validatePnpmSupplyChain(repoRoot);
     for (const [name, version] of Object.entries({
       "cross-spawn": "7.1.2",
-      glob: "14.0.9",
+      glob: "15.0.14",
       terser: "5.51.4",
       "glob>minimatch": "11.0.25",
     })) {
@@ -705,7 +705,7 @@ test("December 2026 fixed security dependencies are the only resolved versions",
     domutils: "4.1.0",
     "es-toolkit": "1.53.1",
     tar: "8.2.2",
-    glob: "14.0.9",
+    glob: "15.0.14",
     "css-what": "8.1.0",
     "js-yaml": "4.3.3",
     minimatch: "11.0.25",
@@ -936,6 +936,94 @@ test("GHSA-6746-99mh-37fc and GHSA-mc5p-3gj7-h877 pin patched axios and es-toolk
     commitlintLoadRequire("es-toolkit/package.json").version,
     "1.53.1",
   );
+});
+
+test("GHSA-w4g8-mp59-hhc3 and GHSA-ph72-6qx5-m2gq require glob 15.0.14 across manifest and lock paths", () => {
+  assert.equal(CANONICAL_WORKSPACE.overrides.glob, "15.0.14");
+  assert.ok(
+    CANONICAL_WORKSPACE.minimumReleaseAgeExclude.includes("glob@15.0.14"),
+  );
+  assert.ok(
+    !CANONICAL_WORKSPACE.minimumReleaseAgeExclude.includes("glob@14.0.9"),
+  );
+  assert.deepEqual(validatePnpmSupplyChain(), []);
+
+  const lockfile = parseYaml(
+    readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8"),
+  );
+  for (const section of ["packages", "snapshots"]) {
+    const globEntries = Object.keys(lockfile[section] ?? {}).filter((key) =>
+      key.startsWith("glob@"),
+    );
+    assert.deepEqual(globEntries, ["glob@15.0.14"], section);
+  }
+
+  const resolvedVersions = new Set();
+  for (const section of ["importers", "snapshots"]) {
+    for (const entry of Object.values(lockfile[section] ?? {})) {
+      for (const group of [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+      ]) {
+        if (entry?.[group]?.glob !== undefined) {
+          resolvedVersions.add(entry[group].glob);
+        }
+      }
+    }
+  }
+  assert.ok(resolvedVersions.size > 0);
+  assert.deepEqual([...resolvedVersions], ["15.0.14"]);
+});
+
+test("glob 15.0.14 fixes CVE-2026-162268 and CVE-2026-162270 for Jest consumers", () => {
+  const consumerRequire = createRequire(
+    new URL(
+      "../node_modules/.pnpm/test-exclude@8.0.0/node_modules/test-exclude/package.json",
+      import.meta.url,
+    ),
+  );
+  const globPkg = JSON.parse(
+    readFileSync(consumerRequire.resolve("glob/package.json"), "utf8"),
+  );
+  assert.equal(globPkg.version, "15.0.14");
+  assert.match(globPkg.engines.node, /20 \|\| >=22/u);
+
+  const { globSync } = consumerRequire("glob");
+  const root = mkdtempSync(path.join(os.tmpdir(), "studio-glob-smoke-"));
+  try {
+    for (const dir of ["a[b]", "ab", "plain", "x{y,z}", "xy"]) {
+      mkdirSync(path.join(root, dir, "sub"), { recursive: true });
+      writeFileSync(path.join(root, dir, "child.txt"), "child");
+      writeFileSync(path.join(root, dir, "sub", "deep.txt"), "deep");
+    }
+    assert.deepEqual(
+      globSync("**/*", { cwd: root, includeChildMatches: false }).sort(),
+      ["a[b]", "ab", "plain", "xy", "x{y,z}"],
+    );
+    assert.deepEqual(
+      globSync("**/deep.txt", { cwd: root, posix: true }).sort(),
+      [
+        "a[b]/sub/deep.txt",
+        "ab/sub/deep.txt",
+        "plain/sub/deep.txt",
+        "xy/sub/deep.txt",
+        "x{y,z}/sub/deep.txt",
+      ],
+    );
+
+    mkdirSync(path.join(root, "secret", "deep"), { recursive: true });
+    writeFileSync(path.join(root, "secret", "canary.txt"), "canary");
+    writeFileSync(path.join(root, "secret", "deep", "canary.txt"), "canary");
+    const ignore = { childrenIgnored: (p) => p.isNamed("secret") };
+    assert.deepEqual(
+      globSync("secret/*", { cwd: root, ignore }),
+      [],
+      "childrenIgnored must exclude literal path prefixes",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("#1124 the required CI gate cannot drop or soften the supply-chain check", () => {
