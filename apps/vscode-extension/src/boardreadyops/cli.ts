@@ -27,7 +27,7 @@ function terminate(child: ChildProcess): void {
     return;
   }
   const taskkill = path.win32.join(
-    process.env['SystemRoot'] ?? 'C:\\Windows',
+    process.env['SystemRoot'] ?? String.raw`C:\Windows`,
     'System32',
     'taskkill.exe'
   );
