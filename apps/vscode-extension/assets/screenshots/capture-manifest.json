@@ -7,16 +7,16 @@
   },
   "theme": "Default Dark Modern",
   "fixture": "test/fixtures/benchmark_projects/pass_i2c_sensor_hub",
-  "vscodeVersion": "1.151.1",
+  "vscodeVersion": "1.122.0",
   "kicadVersion": "10.0.9",
   "sourceContractVersion": 5,
-  "sourceFingerprint": "cdbb33b25ce4357a752d7a4749847e023789b840fa5e489c6c1af582a18ab655",
+  "sourceFingerprint": "398ba85b4d5ce9b48788d9ed7a321a6aef56625ebaed7ae85377a9275cf476fc",
   "screenshots": {
-    "project-tree.png": "534a2ccbbec6463c9940bffd84c8e113fe2032667f6fa3f7f4d77d399097eef8",
-    "schematic-viewer.png": "530e500d31d5414b86882d288f7d00f61871fccc5ffa17114f12c905b474de53",
-    "pcb-viewer.png": "f40fad44e402553f33da40a0da6bfd04ab9f70d53f87f6bde1a9295dc4d4ca5c",
-    "drc-results.png": "cfd02d5d4833a58db4d7116e934eec084d19e7bd1e8ee58bc8bd11d8d620676d",
-    "bom-table.png": "7243f20c84bfe97ba5cef4ddff36c55046a0b92c0b3a1db77db54c4972001ea4",
-    "mcp-tools-dashboard.png": "c51761dceb32ceeb10ed65bc5e3c4dc92b8476d05d61a9a96a42dad3c2c9a115"
+    "project-tree.png": "daacfa0406b7af38408833ac7619c41d1b3dacde569721aeb932c4603a5986b0",
+    "schematic-viewer.png": "9bb181c16dc95accf7bb87ac27a3ac02918a07f0bdd15bc6101f029015a15c0a",
+    "pcb-viewer.png": "d2d088a84f7f5eb0917335aaa2c72ba9928bfb9c1a82721751937b25ff9dcb79",
+    "drc-results.png": "58390be87bce76e7a5ac9ddeaca97644992326e0d63bc1820c8a63207a242eed",
+    "bom-table.png": "e48913461b9089b590adbdea52d2d588c994e462b45cd614cc077a02f86f8151",
+    "mcp-tools-dashboard.png": "01d5c19012658842730b7476aa67f86bd356d697f77e6ffb80300777c556cf4d"
   }
 }
