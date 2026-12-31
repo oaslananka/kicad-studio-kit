@@ -16,6 +16,14 @@ and this extension adheres to
 Comparison links will be added after the first public component tags are
 published.
 
+## [2.7.26](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.25...vscode-extension-v2.7.26) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** patch tar and minimatch security advisories ([#1121](https://github.com/oaslananka/kicad-studio-kit/issues/1121)) ([4a8370a](https://github.com/oaslananka/kicad-studio-kit/commit/4a8370a9825850c3059f50547ec7241dbcdc4ff0))
+* **kicad-studio:** keep BoardReadyOps opt-in and launch it on Windows ([#1127](https://github.com/oaslananka/kicad-studio-kit/issues/1127)) ([9d16ef3](https://github.com/oaslananka/kicad-studio-kit/commit/9d16ef3a8fa38f702b279bc8a36a3af4f434323a))
+
 ## [2.7.25](https://github.com/oaslananka/kicad-studio-kit/compare/vscode-extension-v2.7.24...vscode-extension-v2.7.25) (2026-12-22)
 
 
