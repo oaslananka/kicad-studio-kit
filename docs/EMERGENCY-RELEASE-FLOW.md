@@ -1,3 +1,7 @@
+---
+search: false
+---
+
 # Emergency Release Flow
 
 > **Purpose**: Operational playbook for responding to bad registry publishes,
