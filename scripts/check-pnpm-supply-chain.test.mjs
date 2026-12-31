@@ -938,7 +938,7 @@ test("GHSA-6746-99mh-37fc and GHSA-mc5p-3gj7-h877 pin patched axios and es-toolk
   );
 });
 
-test("the required CI gate cannot drop or soften the supply-chain check", () => {
+test("#1124 the required CI gate cannot drop or soften the supply-chain check", () => {
   const softened = [
     (jobs) => {
       jobs.metadata.steps = [];
