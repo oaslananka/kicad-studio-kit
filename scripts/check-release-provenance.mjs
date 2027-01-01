@@ -131,7 +131,7 @@ function checkWorkflowEvidence(failures) {
   )
     .filter(([, value]) => value === "write")
     .map(([scope]) => scope)
-    .sort();
+    .sort((left, right) => left.localeCompare(right));
 
   expectIncludes(
     extension,
