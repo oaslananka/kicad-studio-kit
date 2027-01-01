@@ -5,6 +5,9 @@ import { parse as parseYaml } from "yaml";
 
 const files = {
   rootPackage: "package.json",
+  extensionPackage: "apps/vscode-extension/package.json",
+  workspaceConfig: "pnpm-workspace.yaml",
+  lockfile: "pnpm-lock.yaml",
   releasePlease: "release-please-config.json",
   releasePleaseWorkflow: ".github/workflows/release-please.yml",
   publishExtension: ".github/workflows/publish-extension.yml",
@@ -13,6 +16,10 @@ const files = {
   docsPublishing: "docs/publishing.md",
   releaseAssetsScript: "apps/vscode-extension/scripts/create-release-assets.js",
 };
+
+// Visual Studio Marketplace Trusted Publishing requires @vscode/vsce 4.0.0+.
+// The repository pins the current mature stable release (4.1.1).
+const MINIMUM_OIDC_VSCE_VERSION = [4, 0, 0];
 
 function read(path) {
   return readFileSync(path, "utf8");
@@ -36,6 +43,56 @@ function checkPackageNames(failures) {
   expect(
     rootPackage.private === true,
     "root package must remain private",
+    failures,
+  );
+}
+
+function parsePinnedVersion(version) {
+  if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/u.test(version)) {
+    return null;
+  }
+  return version.split(".").map((part) => Number.parseInt(part, 10));
+}
+
+function meetsMinimumVersion(actual, minimum) {
+  const parsed = parsePinnedVersion(actual);
+  if (!parsed) return false;
+  for (let index = 0; index < minimum.length; index += 1) {
+    if (parsed[index] > minimum[index]) return true;
+    if (parsed[index] < minimum[index]) return false;
+  }
+  return true;
+}
+
+function checkExtensionOidcTooling(failures) {
+  const extensionPackage = readJson(files.extensionPackage);
+  const workspace = parseYaml(read(files.workspaceConfig));
+  const lockfile = parseYaml(read(files.lockfile));
+  const vsceVersion = extensionPackage.devDependencies?.["@vscode/vsce"];
+  const expectedMessage = `extension @vscode/vsce must be pinned to at least ${MINIMUM_OIDC_VSCE_VERSION.join(".")} for Marketplace OIDC publishing`;
+  expect(
+    meetsMinimumVersion(vsceVersion, MINIMUM_OIDC_VSCE_VERSION),
+    expectedMessage,
+    failures,
+  );
+  expect(
+    workspace?.overrides?.["@vscode/vsce"] === vsceVersion,
+    "pnpm-workspace.yaml @vscode/vsce override must match apps/vscode-extension/package.json",
+    failures,
+  );
+  const importer =
+    lockfile?.importers?.["apps/vscode-extension"]?.devDependencies?.[
+      "@vscode/vsce"
+    ];
+  const lockedVersion = String(importer?.version ?? "").split("(")[0];
+  expect(
+    importer?.specifier === vsceVersion && lockedVersion === vsceVersion,
+    "pnpm-lock.yaml @vscode/vsce importer entry must match apps/vscode-extension/package.json",
+    failures,
+  );
+  expect(
+    lockfile?.packages?.[`@vscode/vsce@${vsceVersion}`] !== undefined,
+    "pnpm-lock.yaml must resolve the pinned @vscode/vsce package",
     failures,
   );
 }
@@ -68,6 +125,13 @@ function checkWorkflowEvidence(failures) {
   const marketplacePublish = publishVscode?.steps?.find(
     (step) => step.name === "Publish Visual Studio Marketplace",
   );
+  const marketplaceRun = marketplacePublish?.run ?? "";
+  const marketplaceWriteScopes = Object.entries(
+    publishVscode?.permissions ?? {},
+  )
+    .filter(([, value]) => value === "write")
+    .map(([scope]) => scope)
+    .sort((left, right) => left.localeCompare(right));
 
   expectIncludes(
     extension,
@@ -155,19 +219,56 @@ function checkWorkflowEvidence(failures) {
     failures,
   );
   expect(
+    publishVscode?.environment === "extension-marketplaces",
+    "Visual Studio Marketplace publish must stay bound to the extension-marketplaces environment",
+    failures,
+  );
+  expect(
+    publishVscode?.permissions?.actions === "read" &&
+      publishVscode?.permissions?.contents === "read",
+    "Visual Studio Marketplace publish must keep read-only workflow metadata and content access",
+    failures,
+  );
+  expect(
+    JSON.stringify(marketplaceWriteScopes) === JSON.stringify(["id-token"]),
+    "Visual Studio Marketplace publish must request only the id-token write scope",
+    failures,
+  );
+  expectIncludes(
+    marketplaceRun,
+    "--oidc",
+    "Marketplace OIDC publish argument",
+    failures,
+  );
+  expect(
+    !marketplaceRun.includes("--pat") && !marketplaceRun.includes("VSCE_PAT"),
+    "Marketplace publish must not use PAT authentication",
+    failures,
+  );
+  expect(
+    !JSON.stringify(marketplacePublish?.env ?? {}).includes("VSCE_PAT"),
+    "Marketplace publish must not receive VSCE_PAT",
+    failures,
+  );
+  expect(
+    !extension.includes("secrets.VSCE_PAT"),
+    "extension workflow must not access the VSCE_PAT secret",
+    failures,
+  );
+  expect(
     marketplacePublish?.env?.IS_PRERELEASE ===
       "${{ needs.package.outputs.is_prerelease }}",
     "Marketplace pre-release flag must be passed through a validated environment variable",
     failures,
   );
   expectIncludes(
-    marketplacePublish?.run ?? "",
+    marketplaceRun,
     'if [[ "$IS_PRERELEASE" == "true" ]]',
     "Marketplace environment-controlled pre-release flag",
     failures,
   );
   expect(
-    !(marketplacePublish?.run ?? "").includes("${{"),
+    !marketplaceRun.includes("${{"),
     "Marketplace publish script must not interpolate workflow expressions into shell code",
     failures,
   );
@@ -322,10 +423,14 @@ function checkDocs(failures) {
     "publishing docs",
     failures,
   );
+  expectIncludes(publishing, "Trusted Publishing", "publishing docs", failures);
+  expectIncludes(publishing, "--oidc", "publishing docs", failures);
+  expectIncludes(publishing, "id-token: write", "publishing docs", failures);
 }
 
 const failures = [];
 checkPackageNames(failures);
+checkExtensionOidcTooling(failures);
 checkReleaseAssets(failures);
 checkWorkflowEvidence(failures);
 checkDocs(failures);

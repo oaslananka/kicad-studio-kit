@@ -27,7 +27,7 @@ This monorepo uses Renovate as the dependency maintenance bot. Repository-local 
 | `webpack-cli`                      | `7.0.2`   |
 | `c8`                               | `11.0.0`  |
 | `lint-staged`                      | `17.0.4`  |
-| `@vscode/vsce`                     | `3.9.1`   |
+| `@vscode/vsce`                     | `4.1.1`   |
 | `ovsx`                             | `0.10.12` |
 | `actionlint`                       | `2.0.6`   |
 | `authlib`                          | `1.7.2`   |

@@ -37,7 +37,7 @@ Protocol or tool-schema changes must update compatibility metadata and release n
 
 This KiCad Studio repository owns:
 
-- `extension-marketplaces` for Marketplace/Open VSX credentials;
+- `extension-marketplaces` for Marketplace OIDC approval and Open VSX credentials;
 - `release` for extension release evidence.
 
 The KiCad MCP Pro repository owns its own `pypi`, `testpypi`, `npm`,
@@ -46,19 +46,26 @@ settings or credentials into this repository.
 
 ## Required secrets in this repository
 
-- `VSCE_PAT`: environment `extension-marketplaces`;
 - `OVSX_PAT`: environment `extension-marketplaces`;
 - `GITHUB_TOKEN`: built in.
+
+Visual Studio Marketplace publishing uses GitHub OIDC Trusted Publishing
+through `.github/workflows/publish-extension.yml` and the
+`extension-marketplaces` environment. The `publish_vscode` job requests
+`id-token: write` and runs `vsce publish --oidc`; no Marketplace PAT is read or
+passed to `vsce`.
 
 KiCad MCP Pro package publication uses the authentication policy configured in
 that repository. PyPI, TestPyPI, npm schema, MCP Registry, and container
 publishing must not depend on secrets stored in this repository.
 
-`VSCE_PAT` and `OVSX_PAT` must be scoped to the `extension-marketplaces`
-environment only. Rotate both tokens at least every 180 days, immediately after
-any maintainer access change, and immediately after any failed or suspicious
-publish attempt. Update the environment secret before revoking the old token so
-the next guarded workflow can validate the replacement.
+`OVSX_PAT` must be scoped to the `extension-marketplaces` environment only.
+Rotate it at least every 180 days, immediately after any maintainer access
+change, and immediately after any failed or suspicious publish attempt. Update
+the environment secret before revoking the old token so the next guarded
+workflow can validate the replacement. The legacy `VSCE_PAT` environment secret
+is retained temporarily for rollback and is not consumed by the publish
+workflow; remove it separately after the OIDC path is validated.
 
 ## Trusted publisher ownership
 
@@ -91,7 +98,13 @@ VS Code Marketplace:
 
 - publisher: `oaslananka`
 - extension id: `oaslananka.kicadstudiokit`
-- secret: `VSCE_PAT`
+- auth: GitHub OIDC Trusted Publishing (`vsce publish --oidc`, `id-token: write`)
+- tooling: `@vscode/vsce` 4.1.1 (Trusted Publishing requires 4.0.0 or later)
+- trusted publishing policy: repository owner `oaslananka`, repository
+  `kicad-studio-kit`, workflow `publish-extension.yml`, environment
+  `extension-marketplaces`
+- secret: none required for publishing; the legacy `VSCE_PAT` is retained
+  temporarily for rollback but is not consumed by the workflow
 - beta channel: GitHub pre-release tags ending in `-beta.N`; package and
   publish steps must pass `--pre-release` for Marketplace and Open VSX beta
   submissions. See [beta-program.md](beta-program.md).

@@ -14,7 +14,7 @@ const FAILURE_CLASSES = [
     rootCause:
       'Visual Studio Marketplace publish credentials are missing, invalid, expired, or not available to the guarded release environment.',
     recommendedFix:
-      'Stop publishing and verify the VSCE_PAT secret, Marketplace publisher access, and release environment approval before retrying.',
+      'Stop publishing and verify the Marketplace Trusted Publishing policy, the publish job id-token permission, publisher access, and release environment approval before retrying.',
     autoFixAllowed: false,
     humanApprovalRequired: true,
     releasePublishMustStop: true
@@ -147,7 +147,7 @@ const FAILURE_CLASSES = [
     rootCause:
       'Marketplace publisher identity, trusted publisher configuration, or token scope does not match the extension package.',
     recommendedFix:
-      'Stop publishing, verify Visual Studio Marketplace publisher access, VSCE_PAT scope, and package publisher metadata in the release environment.',
+      'Stop publishing, verify the Marketplace Trusted Publishing policy (repository, workflow, environment), publisher access, and package publisher metadata.',
     autoFixAllowed: false,
     humanApprovalRequired: true,
     releasePublishMustStop: true

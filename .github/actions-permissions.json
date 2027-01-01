@@ -16,6 +16,7 @@
       "contents",
       "id-token"
     ],
+    "publish-extension.yml#publish_vscode": ["id-token"],
     "release-please.yml#release": [
       "actions",
       "contents",

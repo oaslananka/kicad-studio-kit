@@ -182,3 +182,10 @@ test("#527 repository Actions permission policy is complete", () => {
   );
   assert.deepEqual(validateActionsPermissionPolicy(), []);
 });
+
+test("Marketplace OIDC publish job has only the scoped id-token write permission", () => {
+  const policy = loadActionsPermissionPolicy();
+  assert.deepEqual(policy.writeJobs["publish-extension.yml#publish_vscode"], [
+    "id-token",
+  ]);
+});
