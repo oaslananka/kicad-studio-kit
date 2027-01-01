@@ -191,10 +191,10 @@ test("#508 repository security-tooling policy is complete", () => {
 test("#508 exact scanner versions cannot drift", () => {
   const root = createFixture();
   try {
-    replaceInFixture(root, "package.json", "zizmor==1.28.0", "zizmor==latest");
+    replaceInFixture(root, "package.json", "zizmor==1.33.1", "zizmor==latest");
     replaceInFixture(root, "package.json", "semgrep==1.170.0", "semgrep");
     const errors = validateSecurityTooling(root);
-    assert.ok(errors.some((error) => error.includes("zizmor 1.28.0")));
+    assert.ok(errors.some((error) => error.includes("zizmor 1.33.1")));
     assert.ok(errors.some((error) => error.includes("Semgrep 1.170.0")));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -223,7 +223,7 @@ test("#524 security documentation rejects the yanked zizmor release", () => {
     replaceInFixture(
       root,
       "docs/security.md",
-      "zizmor 1.28.0",
+      "zizmor 1.33.1",
       "zizmor 1.27.0",
     );
     const errors = validateSecurityTooling(root);

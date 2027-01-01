@@ -1,3 +1,7 @@
+---
+search: false
+---
+
 # Release Coordination Runbook
 
 > **Purpose**: Single source of truth for sequencing, verifying, and recovering
