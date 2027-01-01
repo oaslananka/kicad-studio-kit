@@ -151,6 +151,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
@@ -184,7 +185,6 @@ jobs:
       - name: Publish Visual Studio Marketplace
         shell: bash
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           IS_PRERELEASE: ${{ needs.package.outputs.is_prerelease }}
         run: |
           set -euo pipefail
@@ -192,13 +192,13 @@ jobs:
           VSIX_PATH="$(find "$VSIX_DIR" -type f -name '*.vsix' | sort | tail -n1)"
           test -n "$VSIX_PATH"
           test -f "$VSIX_PATH"
-          test -n "$VSCE_PAT"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
           publish_args=(
             publish
             --packagePath
             "$VSIX_PATH"
-            --pat
-            "$VSCE_PAT"
+            --oidc
           )
           if [[ "$IS_PRERELEASE" == "true" ]]; then
             publish_args+=(--pre-release)

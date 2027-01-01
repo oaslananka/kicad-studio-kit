@@ -114,7 +114,7 @@ overrides:
   basic-ftp: ">=6.2.1"
   source-map-js: ">=1.2.2"
   "@vue/server-renderer": ">=3.5.42"
-  "@vscode/vsce": "4.0.0"
+  "@vscode/vsce": "4.1.1"
 
 patchedDependencies:
   picomatch@2.3.2: patches/picomatch@2.3.2.patch

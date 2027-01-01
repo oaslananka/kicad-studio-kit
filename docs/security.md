@@ -185,5 +185,7 @@ corepack pnpm config list
 
 Secrets are limited to marketplace publishing where OIDC is not available:
 
-- `VSCE_PAT`
-- `OVSX_PAT`
+- `OVSX_PAT` for Open VSX;
+- the legacy `VSCE_PAT` is retained temporarily for rollback but is no longer
+  consumed by `publish-extension.yml`, which uses GitHub OIDC Trusted
+  Publishing with `id-token: write`.

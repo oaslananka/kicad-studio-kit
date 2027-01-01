@@ -2,10 +2,10 @@
 
 KiCad Studio Kit uses one repository and separate product release surfaces.
 
-| Product              | Version file                                          | Artifact          | Publish workflow                         |
-| -------------------- | ----------------------------------------------------- | ----------------- | ---------------------------------------- |
-| VS Code extension    | `apps/vscode-extension/package.json`                  | VSIX              | `publish-extension.yml` in this repo     |
-| Python MCP server    | KiCad MCP Pro (source removed from monorepo) | sdist / wheel     | `publish-python.yml` in KiCad MCP Pro |
+| Product              | Version file                                 | Artifact          | Publish workflow                            |
+| -------------------- | -------------------------------------------- | ----------------- | ------------------------------------------- |
+| VS Code extension    | `apps/vscode-extension/package.json`         | VSIX              | `publish-extension.yml` in this repo        |
+| Python MCP server    | KiCad MCP Pro (source removed from monorepo) | sdist / wheel     | `publish-python.yml` in KiCad MCP Pro       |
 | MCP Registry listing | KiCad MCP Pro (source removed from monorepo) | registry metadata | `publish-mcp-registry.yml` in KiCad MCP Pro |
 
 Release Please owns version proposals through `.release-please-manifest.json` and `release-please-config.json`. The manifest tracks product package paths only; the private repository root is not a release surface.
@@ -40,6 +40,6 @@ Release and publish execution is intentionally external to normal development wo
 - The release PR may update versions and changelogs.
 - Publishing uses protected GitHub environments.
 - PyPI and npm publish through trusted publishing/OIDC.
-- Marketplace publish uses `VSCE_PAT` and `OVSX_PAT` in the `extension-marketplaces` environment.
+- Visual Studio Marketplace publish uses GitHub OIDC Trusted Publishing in the `extension-marketplaces` environment; Open VSX uses `OVSX_PAT` in the same environment.
 
 Do not publish from local development shells.

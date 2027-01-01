@@ -101,15 +101,15 @@ package, container, registry entry, or release. Cross-repo coordination is limit
 
 ### B.3 Package ownership on registries
 
-| Registry            | Package / namespace                  | Publish auth                 | Owner / Org                               |
-| ------------------- | ------------------------------------ | ---------------------------- | ----------------------------------------- |
-| npm                 | `kicad-mcp-pro`                      | Trusted publishing (OIDC)    | `oaslananka`                              |
-| npm                 | `@oaslananka/kicad-protocol-schemas` | KiCad MCP Pro publish policy | `oaslananka` (published by KiCad MCP Pro) |
-| PyPI / TestPyPI     | `kicad-mcp-pro`                      | Trusted publishing (OIDC)    | `oaslananka`                              |
-| VS Code Marketplace | `oaslananka.kicadstudiokit`          | `VSCE_PAT`                   | `oaslananka`                              |
-| Open VSX            | `oaslananka.kicadstudiokit`          | `OVSX_PAT`                   | `oaslananka` (Eclipse Foundation)         |
-| GHCR                | `ghcr.io/oaslananka/kicad-mcp-pro`   | `GITHUB_TOKEN`               | `oaslananka`                              |
-| MCP Registry        | `io.github.oaslananka/kicad-mcp-pro` | GitHub OIDC                  | `oaslananka`                              |
+| Registry            | Package / namespace                  | Publish auth                     | Owner / Org                               |
+| ------------------- | ------------------------------------ | -------------------------------- | ----------------------------------------- |
+| npm                 | `kicad-mcp-pro`                      | Trusted publishing (OIDC)        | `oaslananka`                              |
+| npm                 | `@oaslananka/kicad-protocol-schemas` | KiCad MCP Pro publish policy     | `oaslananka` (published by KiCad MCP Pro) |
+| PyPI / TestPyPI     | `kicad-mcp-pro`                      | Trusted publishing (OIDC)        | `oaslananka`                              |
+| VS Code Marketplace | `oaslananka.kicadstudiokit`          | GitHub OIDC (Trusted Publishing) | `oaslananka`                              |
+| Open VSX            | `oaslananka.kicadstudiokit`          | `OVSX_PAT`                       | `oaslananka` (Eclipse Foundation)         |
+| GHCR                | `ghcr.io/oaslananka/kicad-mcp-pro`   | `GITHUB_TOKEN`                   | `oaslananka`                              |
+| MCP Registry        | `io.github.oaslananka/kicad-mcp-pro` | GitHub OIDC                      | `oaslananka`                              |
 
 ## C — Required checks before release
 

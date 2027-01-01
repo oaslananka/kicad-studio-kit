@@ -33,10 +33,11 @@ Workflow-only changes must pass workflow validation and secret scanning before m
 
 Configure these in the repository or as selected organization secrets:
 
-- `VSCE_PAT`: VS Code Marketplace publish token.
 - `OVSX_PAT`: Open VSX publish token.
 
-PyPI, TestPyPI, and npm publishing use trusted publishing through GitHub OIDC and must not use package registry tokens.
+Visual Studio Marketplace publishing uses GitHub OIDC Trusted Publishing from `publish-extension.yml` with `id-token: write` and `vsce publish --oidc`. The legacy `VSCE_PAT` secret is retained temporarily for rollback but is not read by the workflow.
+
+PyPI, TestPyPI, npm, and Visual Studio Marketplace publishing use trusted publishing through GitHub OIDC and must not use package registry tokens.
 
 Do not print tokens or store API keys in the repository.
 

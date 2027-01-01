@@ -52,8 +52,9 @@ temporary files into the VSIX.
 
 Required secrets:
 
-- `VSCE_PAT`
 - `OVSX_PAT`
+
+Visual Studio Marketplace publishing uses GitHub OIDC Trusted Publishing (`id-token: write` with `vsce publish --oidc`). The legacy `VSCE_PAT` secret is retained temporarily for rollback but is not read by the workflow.
 
 Supporting secrets:
 
